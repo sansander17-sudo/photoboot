@@ -287,13 +287,41 @@
       applyVideoFilterAndMirror();
       drawLiveOverlay();
     } catch (err) {
-      const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
-      showCameraFallback(
-        denied ? 'Camera permission paused' : 'No webcam detected',
-        denied
-          ? 'Allow camera access in your browser bar, or upload photos / try our cute demo portrait!'
-          : 'Connect a camera, upload photos from your device, or try our cute demo portrait!'
-      );
+      const cameraErrors = {
+        NotAllowedError: [
+          'Camera permission paused',
+          'Allow camera access in Chrome settings, then click Enable Camera again.'
+        ],
+        PermissionDeniedError: [
+          'Camera permission paused',
+          'Allow camera access in Chrome settings, then click Enable Camera again.'
+        ],
+        NotFoundError: [
+          'No webcam detected',
+          'Windows does not report an available camera. Connect or enable a camera, then retry.'
+        ],
+        NotReadableError: [
+          'Camera is already in use',
+          'Close other apps using the camera, such as Camera, Zoom, Teams, or OBS, then retry.'
+        ],
+        OverconstrainedError: [
+          'Camera settings unavailable',
+          'Try another camera or check your camera settings, then retry.'
+        ],
+        SecurityError: [
+          'Camera blocked by browser settings',
+          'Allow camera access for this site and for desktop apps in Windows settings, then retry.'
+        ],
+      };
+      const errorName = err && err.name;
+      const cameraError = cameraErrors[errorName] || [
+        `Unable to start camera${errorName ? ` (${errorName})` : ''}`,
+        'Check that your camera is connected and not being used by another app, then retry.'
+      ];
+      if (!cameraErrors[errorName]) {
+        console.error('Unable to start camera:', err);
+      }
+      showCameraFallback(cameraError[0], cameraError[1]);
     }
   }
 
