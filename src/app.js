@@ -1,0 +1,1435 @@
+(() => {
+  const {
+    BUILTIN_STICKERS,
+    STICKER_CATEGORIES,
+    loadStickerImage,
+    processUploadedStickerFile,
+  } = window.SugarSnap.stickers;
+  const {
+    FRAMES,
+    LAYOUTS,
+    PHOTO_FILTERS,
+    renderComposition,
+    renderLiveFrameOverlay,
+  } = window.SugarSnap.frames;
+  const {
+    deleteCustomSticker,
+    loadCustomStickers,
+    saveCustomSticker,
+  } = window.SugarSnap.storage;
+  const { sfx } = window.SugarSnap;
+
+const state = {
+  mode: 'capture', // 'capture' | 'decorate'
+  layoutId: 'single',
+  frameId: 'strawberry',
+  frameColor: '',
+  filterId: 'none',
+  caption: 'SugarSnap ♡',
+  showDate: true,
+  timerSeconds: 3,
+  mirrored: true,
+  soundEnabled: true,
+  activeSlot: 0,
+  photos: [null], // Array<{ src: string, img: HTMLImageElement } | null>
+  placedStickers: [], // Array<{ id, src, x, y, baseSize, scale, rotation, flipX }>
+  selectedStickerId: null,
+  customStickers: [],
+  stickerCategory: 'all',
+  history: [],
+  gallery: [],
+  isCountingDown: false,
+};
+
+const stickerImageMap = new Map();
+let mediaStream = null;
+let dragInteraction = null;
+let rafPending = false;
+
+// DOM Elements
+const els = {
+  layoutBtns: document.querySelectorAll('[data-layout]'),
+  soundToggleBtn: document.getElementById('soundToggleBtn'),
+  soundIcon: document.getElementById('soundIcon'),
+  modeSwitchBtn: document.getElementById('modeSwitchBtn'),
+  modeSwitchIcon: document.getElementById('modeSwitchIcon'),
+  modeSwitchLabel: document.getElementById('modeSwitchLabel'),
+
+  stageStatusText: document.getElementById('stageStatusText'),
+  slotThumbs: document.getElementById('slotThumbs'),
+
+  captureView: document.getElementById('captureView'),
+  decorateView: document.getElementById('decorateView'),
+  viewfinderShell: document.getElementById('viewfinderShell'),
+  cameraVideo: document.getElementById('cameraVideo'),
+  liveOverlayCanvas: document.getElementById('liveOverlayCanvas'),
+  cameraFallback: document.getElementById('cameraFallback'),
+  fallbackTitle: document.getElementById('fallbackTitle'),
+  fallbackDesc: document.getElementById('fallbackDesc'),
+  retryCameraBtn: document.getElementById('retryCameraBtn'),
+  fallbackUploadBtn: document.getElementById('fallbackUploadBtn'),
+  fallbackDemoBtn: document.getElementById('fallbackDemoBtn'),
+
+  countdownOverlay: document.getElementById('countdownOverlay'),
+  countdownNumber: document.getElementById('countdownNumber'),
+  flashOverlay: document.getElementById('flashOverlay'),
+
+  timerBtn: document.getElementById('timerBtn'),
+  timerLabel: document.getElementById('timerLabel'),
+  mirrorBtn: document.getElementById('mirrorBtn'),
+  shutterBtn: document.getElementById('shutterBtn'),
+  photoUploadInput: document.getElementById('photoUploadInput'),
+  demoPhotoBtn: document.getElementById('demoPhotoBtn'),
+
+  editorCanvasWrap: document.getElementById('editorCanvasWrap'),
+  editorCanvas: document.getElementById('editorCanvas'),
+  stickerQuickbar: document.getElementById('stickerQuickbar'),
+  backToCameraBtn: document.getElementById('backToCameraBtn'),
+  undoBtn: document.getElementById('undoBtn'),
+  clearStickersBtn: document.getElementById('clearStickersBtn'),
+  saveSnapshotBtn: document.getElementById('saveSnapshotBtn'),
+  copyImageBtn: document.getElementById('copyImageBtn'),
+  downloadBtn: document.getElementById('downloadBtn'),
+
+  galleryCount: document.getElementById('galleryCount'),
+  galleryStrip: document.getElementById('galleryStrip'),
+
+  tabFrames: document.getElementById('tabFrames'),
+  tabStickers: document.getElementById('tabStickers'),
+  panelFrames: document.getElementById('panelFrames'),
+  panelStickers: document.getElementById('panelStickers'),
+
+  filterPills: document.getElementById('filterPills'),
+  frameGrid: document.getElementById('frameGrid'),
+  frameCaptionInput: document.getElementById('frameCaptionInput'),
+  frameColorSwatches: document.getElementById('frameColorSwatches'),
+  customFrameColor: document.getElementById('customFrameColor'),
+  showDateCheckbox: document.getElementById('showDateCheckbox'),
+
+  stickerDropzone: document.getElementById('stickerDropzone'),
+  stickerUploadInput: document.getElementById('stickerUploadInput'),
+  removeWhiteBgCheckbox: document.getElementById('removeWhiteBgCheckbox'),
+  stickerInspector: document.getElementById('stickerInspector'),
+  deselectStickerBtn: document.getElementById('deselectStickerBtn'),
+  stickerScaleSlider: document.getElementById('stickerScaleSlider'),
+  stickerScaleVal: document.getElementById('stickerScaleVal'),
+  stickerRotateSlider: document.getElementById('stickerRotateSlider'),
+  stickerRotateVal: document.getElementById('stickerRotateVal'),
+  stickerCategoryPills: document.getElementById('stickerCategoryPills'),
+  stickerGrid: document.getElementById('stickerGrid'),
+
+  toastRegion: document.getElementById('toastRegion'),
+};
+
+function uid(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function showToast(message) {
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.textContent = message;
+  els.toastRegion.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 2600);
+}
+
+function cloneStickers(list) {
+  return list.map((s) => ({ ...s }));
+}
+
+function pushHistory() {
+  state.history.push(cloneStickers(state.placedStickers));
+  if (state.history.length > 30) {
+    state.history.shift();
+  }
+  els.undoBtn.disabled = state.history.length === 0;
+}
+
+function undoStickers() {
+  if (state.history.length === 0) return;
+  state.placedStickers = state.history.pop();
+  if (!state.placedStickers.some((s) => s.id === state.selectedStickerId)) {
+    state.selectedStickerId = null;
+  }
+  els.undoBtn.disabled = state.history.length === 0;
+  syncStickerInspector();
+  scheduleCanvasRender();
+}
+
+function requestCanvasRender() {
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => {
+    rafPending = false;
+    drawEditorCanvas();
+  });
+}
+
+function scheduleCanvasRender() {
+  requestCanvasRender();
+}
+
+function drawEditorCanvas() {
+  const layout = LAYOUTS[state.layoutId] || LAYOUTS.single;
+  const canvas = els.editorCanvas;
+  if (canvas.width !== layout.width || canvas.height !== layout.height) {
+    canvas.width = layout.width;
+    canvas.height = layout.height;
+  }
+  const ctx = canvas.getContext('2d');
+  renderComposition(ctx, state, stickerImageMap, { includeSelection: true });
+}
+
+function drawLiveOverlay() {
+  const canvas = els.liveOverlayCanvas;
+  const rect = els.viewfinderShell.getBoundingClientRect();
+  const w = Math.max(320, Math.round(rect.width || 640));
+  const h = Math.max(240, Math.round(rect.height || 480));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext('2d');
+  renderLiveFrameOverlay(ctx, w, h, state.frameId, state.frameColor);
+}
+
+/* ---------------- Camera & Photo Loading ---------------- */
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showCameraFallback(
+      'Live camera needs HTTPS or localhost',
+      'No worries! You can upload your own photos or click Try Demo Photo to start decorating right away.'
+    );
+    return;
+  }
+
+  try {
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((t) => t.stop());
+    }
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false,
+    });
+    els.cameraVideo.srcObject = mediaStream;
+    els.cameraFallback.hidden = true;
+    applyVideoFilterAndMirror();
+    drawLiveOverlay();
+  } catch (err) {
+    const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+    showCameraFallback(
+      denied ? 'Camera permission paused' : 'No webcam detected',
+      denied
+        ? 'Allow camera access in your browser bar, or upload photos / try our demo portrait!'
+        : 'Connect a camera, upload photos from your device, or try our cute demo portrait!'
+    );
+  }
+}
+
+function showCameraFallback(title, desc) {
+  els.fallbackTitle.textContent = title;
+  els.fallbackDesc.textContent = desc;
+  els.cameraFallback.hidden = false;
+  drawLiveOverlay();
+}
+
+function applyVideoFilterAndMirror() {
+  const filterDef = PHOTO_FILTERS.find((f) => f.id === state.filterId) || PHOTO_FILTERS[0];
+  els.cameraVideo.style.filter = filterDef.css;
+  els.cameraVideo.classList.toggle('is-mirrored', state.mirrored);
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function triggerFlash() {
+  els.flashOverlay.classList.remove('is-flashing');
+  void els.flashOverlay.offsetWidth;
+  els.flashOverlay.classList.add('is-flashing');
+}
+
+async function captureFromCamera() {
+  if (state.isCountingDown) return;
+
+  if (!mediaStream || els.cameraVideo.readyState < 2) {
+    showToast('Camera is not ready — try uploading a photo or Demo!');
+    return;
+  }
+
+  if (state.timerSeconds > 0) {
+    state.isCountingDown = true;
+    els.shutterBtn.disabled = true;
+    els.countdownOverlay.hidden = false;
+
+    for (let sec = state.timerSeconds; sec >= 1; sec--) {
+      els.countdownNumber.textContent = String(sec);
+      els.countdownNumber.style.animation = 'none';
+      void els.countdownNumber.offsetWidth;
+      els.countdownNumber.style.animation = '';
+      sfx.beep(sec);
+      await new Promise((r) => setTimeout(r, 900));
+    }
+
+    els.countdownOverlay.hidden = true;
+    els.shutterBtn.disabled = false;
+    state.isCountingDown = false;
+  }
+
+  const video = els.cameraVideo;
+  const vw = video.videoWidth || 1280;
+  const vh = video.videoHeight || 960;
+  const cap = document.createElement('canvas');
+  cap.width = vw;
+  cap.height = vh;
+  const ctx = cap.getContext('2d');
+
+  if (state.mirrored) {
+    ctx.translate(vw, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(video, 0, 0, vw, vh);
+
+  sfx.shutter();
+  triggerFlash();
+
+  const src = cap.toDataURL('image/png');
+  const img = await loadImageElement(src);
+  setPhotoInSlot(state.activeSlot, { src, img });
+}
+
+async function setPhotoInSlot(slotIndex, photoObj) {
+  state.photos[slotIndex] = photoObj;
+  const total = LAYOUTS[state.layoutId].count;
+  const nextEmpty = state.photos.findIndex((p) => !p);
+
+  if (nextEmpty !== -1) {
+    state.activeSlot = nextEmpty;
+    updateStageHeader();
+    showToast(`Shot ${slotIndex + 1} captured! Ready for shot ${nextEmpty + 1} ♡`);
+  } else {
+    state.activeSlot = Math.min(slotIndex, total - 1);
+    updateStageHeader();
+    setMode('decorate');
+    switchSidebarTab('stickers');
+    showToast('All photos ready! Add cute stickers & frames ✨');
+  }
+  scheduleCanvasRender();
+}
+
+async function handlePhotoFiles(files) {
+  const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
+  if (imageFiles.length === 0) return;
+
+  let slot = state.activeSlot;
+  const total = LAYOUTS[state.layoutId].count;
+
+  for (const file of imageFiles) {
+    if (slot >= total) break;
+    const src = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const img = await loadImageElement(src);
+    state.photos[slot] = { src, img };
+    slot++;
+  }
+
+  sfx.shutter();
+  const nextEmpty = state.photos.findIndex((p) => !p);
+  if (nextEmpty !== -1) {
+    state.activeSlot = nextEmpty;
+    updateStageHeader();
+    showToast(`Photo added! Snap or upload slot ${nextEmpty + 1}`);
+  } else {
+    updateStageHeader();
+    setMode('decorate');
+    switchSidebarTab('stickers');
+    showToast('Photos loaded! Time to decorate ✨');
+  }
+  scheduleCanvasRender();
+}
+
+async function fillDemoPhotos() {
+  const total = LAYOUTS[state.layoutId].count;
+  const palettes = [
+    { bg1: '#FFE2EF', bg2: '#FFF5CC', hair: '#4B324E', shirt: '#FF85B3', pose: 'wink' },
+    { bg1: '#E2F6FF', bg2: '#FFE7F4', hair: '#5A3A47', shirt: '#8CE0D0', pose: 'happy' },
+    { bg1: '#EFE2FF', bg2: '#FFE5EC', hair: '#3F2D49', shirt: '#C8B6FF', pose: 'sparkle' },
+    { bg1: '#FFF0D6', bg2: '#E2FCE9', hair: '#4B324E', shirt: '#FFD166', pose: 'heart' },
+  ];
+
+  for (let i = 0; i < total; i++) {
+    const p = palettes[i % palettes.length];
+    const c = document.createElement('canvas');
+    c.width = 960;
+    c.height = 720;
+    const ctx = c.getContext('2d');
+
+    const grad = ctx.createLinearGradient(0, 0, 960, 720);
+    grad.addColorStop(0, p.bg1);
+    grad.addColorStop(1, p.bg2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 960, 720);
+
+    // Soft bokeh circles
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    [
+      [140, 140, 56],
+      [810, 160, 74],
+      [760, 580, 48],
+      [190, 540, 62],
+    ].forEach(([bx, by, br]) => {
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Cute character bust
+    ctx.fillStyle = p.shirt;
+    ctx.beginPath();
+    ctx.ellipse(480, 690, 210, 175, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Hair back
+    ctx.fillStyle = p.hair;
+    ctx.beginPath();
+    ctx.arc(480, 345, 165, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Face
+    ctx.fillStyle = '#FFE7DC';
+    ctx.beginPath();
+    ctx.ellipse(480, 375, 132, 142, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bangs
+    ctx.fillStyle = p.hair;
+    ctx.beginPath();
+    ctx.arc(480, 325, 138, Math.PI * 1.04, Math.PI * 1.96);
+    ctx.fill();
+
+    // Blush
+    ctx.fillStyle = 'rgba(255, 128, 170, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(398, 408, 28, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(562, 408, 28, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes
+    ctx.strokeStyle = '#3B2940';
+    ctx.fillStyle = '#3B2940';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+
+    if (p.pose === 'wink') {
+      ctx.beginPath();
+      ctx.arc(425, 375, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(516, 378);
+      ctx.quadraticCurveTo(536, 358, 556, 378);
+      ctx.stroke();
+    } else if (p.pose === 'happy') {
+      ctx.beginPath();
+      ctx.moveTo(406, 378);
+      ctx.quadraticCurveTo(426, 356, 446, 378);
+      ctx.moveTo(514, 378);
+      ctx.quadraticCurveTo(534, 356, 554, 378);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(426, 375, 13, 0, Math.PI * 2);
+      ctx.arc(534, 375, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(421, 370, 4.5, 0, Math.PI * 2);
+      ctx.arc(529, 370, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Smile
+    ctx.strokeStyle = '#3B2940';
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(458, 430);
+    ctx.quadraticCurveTo(480, 452, 502, 430);
+    ctx.stroke();
+
+    // Cute hair clip
+    ctx.fillStyle = '#FF6B9D';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(560, 278, 44, 18, 9);
+    } else {
+      ctx.rect(560, 278, 44, 18);
+    }
+    ctx.fill();
+
+    const src = c.toDataURL('image/png');
+    const img = await loadImageElement(src);
+    state.photos[i] = { src, img };
+  }
+
+  sfx.shutter();
+  updateStageHeader();
+  setMode('decorate');
+  switchSidebarTab('stickers');
+  scheduleCanvasRender();
+  showToast('Demo photos loaded! Try frames & stickers ✨');
+}
+
+/* ---------------- Mode, Layout & Header ---------------- */
+
+function setMode(mode) {
+  state.mode = mode;
+  const isDecorate = mode === 'decorate';
+  els.captureView.hidden = isDecorate;
+  els.decorateView.hidden = !isDecorate;
+  els.modeSwitchIcon.textContent = isDecorate ? '📷' : '✨';
+  els.modeSwitchLabel.textContent = isDecorate ? 'Camera' : 'Decorate';
+  updateStageHeader();
+  if (isDecorate) {
+    scheduleCanvasRender();
+  } else {
+    drawLiveOverlay();
+  }
+}
+
+function setLayout(layoutId) {
+  if (!LAYOUTS[layoutId] || state.layoutId === layoutId) return;
+  const prevPhotos = state.photos.filter(Boolean);
+  const count = LAYOUTS[layoutId].count;
+  state.layoutId = layoutId;
+  state.photos = Array.from({ length: count }, (_, i) => prevPhotos[i] || null);
+  state.activeSlot = Math.max(0, state.photos.findIndex((p) => !p));
+
+  els.layoutBtns.forEach((btn) => {
+    const active = btn.dataset.layout === layoutId;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  updateStageHeader();
+  scheduleCanvasRender();
+}
+
+function updateStageHeader() {
+  const total = LAYOUTS[state.layoutId].count;
+  const filled = state.photos.filter(Boolean).length;
+
+  if (state.mode === 'decorate') {
+    els.stageStatusText.textContent =
+      filled === total
+        ? `Decorating ${LAYOUTS[state.layoutId].label} (${filled}/${total} photos)`
+        : `Editing canvas (${filled}/${total} photos filled)`;
+  } else {
+    els.stageStatusText.textContent =
+      total === 1
+        ? 'Ready to snap your photo!'
+        : `Capturing slot ${state.activeSlot + 1} of ${total} (${filled} filled)`;
+  }
+
+  els.slotThumbs.innerHTML = '';
+  for (let i = 0; i < total; i++) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'slot-thumb';
+    if (i === state.activeSlot && state.mode === 'capture') btn.classList.add('is-current');
+    if (state.photos[i]) btn.classList.add('is-filled');
+    btn.title = state.photos[i] ? `Slot ${i + 1} (click to retake)` : `Select slot ${i + 1}`;
+
+    if (state.photos[i]) {
+      const img = document.createElement('img');
+      img.src = state.photos[i].src;
+      img.alt = `Captured photo ${i + 1}`;
+      btn.appendChild(img);
+    } else {
+      btn.textContent = String(i + 1);
+    }
+
+    const badge = document.createElement('span');
+    badge.className = 'slot-badge';
+    badge.textContent = String(i + 1);
+    btn.appendChild(badge);
+
+    btn.addEventListener('click', () => {
+      state.activeSlot = i;
+      if (state.mode !== 'capture') {
+        setMode('capture');
+      } else {
+        updateStageHeader();
+      }
+    });
+
+    els.slotThumbs.appendChild(btn);
+  }
+}
+
+/* ---------------- Frames, Filters & Stickers UI ---------------- */
+
+function switchSidebarTab(tab) {
+  const isFrames = tab === 'frames';
+  els.tabFrames.classList.toggle('is-active', isFrames);
+  els.tabFrames.setAttribute('aria-selected', String(isFrames));
+  els.tabStickers.classList.toggle('is-active', !isFrames);
+  els.tabStickers.setAttribute('aria-selected', String(!isFrames));
+  els.panelFrames.hidden = !isFrames;
+  els.panelStickers.hidden = isFrames;
+}
+
+function renderFilterPills() {
+  els.filterPills.innerHTML = '';
+  PHOTO_FILTERS.forEach((filter) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `mini-pill${state.filterId === filter.id ? ' is-active' : ''}`;
+    btn.textContent = filter.name;
+    btn.addEventListener('click', () => {
+      state.filterId = filter.id;
+      renderFilterPills();
+      applyVideoFilterAndMirror();
+      scheduleCanvasRender();
+    });
+    els.filterPills.appendChild(btn);
+  });
+}
+
+function renderFrameGrid() {
+  els.frameGrid.innerHTML = '';
+  FRAMES.forEach((frame) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `frame-card${state.frameId === frame.id ? ' is-active' : ''}`;
+    btn.innerHTML = `
+      <div class="frame-preview-swatch" style="background:${frame.swatchBg}">${frame.icon}</div>
+      <span class="frame-card-name">${frame.name}</span>
+    `;
+    btn.addEventListener('click', () => {
+      state.frameId = frame.id;
+      renderFrameGrid();
+      drawLiveOverlay();
+      scheduleCanvasRender();
+      sfx.pop();
+    });
+    els.frameGrid.appendChild(btn);
+  });
+}
+
+function renderStickerCategoryPills() {
+  els.stickerCategoryPills.innerHTML = '';
+  STICKER_CATEGORIES.forEach((cat) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `mini-pill${state.stickerCategory === cat.id ? ' is-active' : ''}`;
+    const countSuffix =
+      cat.id === 'custom' && state.customStickers.length > 0 ? ` (${state.customStickers.length})` : '';
+    btn.textContent = `${cat.label}${countSuffix}`;
+    btn.addEventListener('click', () => {
+      state.stickerCategory = cat.id;
+      renderStickerCategoryPills();
+      renderStickerGrid();
+    });
+    els.stickerCategoryPills.appendChild(btn);
+  });
+}
+
+function getAllVisibleStickers() {
+  const custom = state.customStickers.map((s) => ({ ...s, category: 'custom', isCustom: true }));
+  const all = [...custom, ...BUILTIN_STICKERS];
+  if (state.stickerCategory === 'all') return all;
+  return all.filter((s) => s.category === state.stickerCategory);
+}
+
+function renderStickerGrid() {
+  els.stickerGrid.innerHTML = '';
+  const items = getAllVisibleStickers();
+
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'sticker-empty';
+    empty.textContent =
+      state.stickerCategory === 'custom'
+        ? 'No uploaded stickers yet! Drop or upload your own PNG/WebP/SVG stickers above ♡'
+        : 'No stickers in this category.';
+    els.stickerGrid.appendChild(empty);
+    return;
+  }
+
+  items.forEach((sticker) => {
+    const tile = document.createElement('div');
+    tile.className = 'sticker-tile';
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('tabindex', '0');
+    tile.setAttribute('aria-label', `Add ${sticker.name} sticker`);
+    tile.draggable = true;
+
+    const img = document.createElement('img');
+    img.src = sticker.src;
+    img.alt = sticker.name;
+    tile.appendChild(img);
+
+    if (sticker.isCustom) {
+      const tag = document.createElement('span');
+      tag.className = 'custom-tag';
+      tag.textContent = 'MINE';
+      tile.appendChild(tag);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'sticker-delete-btn';
+      delBtn.title = `Remove ${sticker.name}`;
+      delBtn.setAttribute('aria-label', `Delete uploaded sticker ${sticker.name}`);
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await deleteCustomSticker(sticker.id);
+        state.customStickers = state.customStickers.filter((c) => c.id !== sticker.id);
+        renderStickerCategoryPills();
+        renderStickerGrid();
+        showToast(`Removed "${sticker.name}"`);
+      });
+      tile.appendChild(delBtn);
+    }
+
+    tile.addEventListener('click', () => {
+      addStickerToCanvas(sticker.src);
+    });
+
+    tile.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        addStickerToCanvas(sticker.src);
+      }
+    });
+
+    tile.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('application/x-sugarsnap-sticker', sticker.src);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+
+    els.stickerGrid.appendChild(tile);
+  });
+}
+
+async function handleStickerUploadFiles(files) {
+  const validFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
+  if (validFiles.length === 0) {
+    showToast('Please choose image files (PNG, WebP, SVG, GIF, or JPG)');
+    return;
+  }
+
+  const removeWhiteBg = els.removeWhiteBgCheckbox.checked;
+  let added = 0;
+
+  for (const file of validFiles) {
+    try {
+      const src = await processUploadedStickerFile(file, { removeWhiteBg });
+      await loadStickerImage(src).then((img) => stickerImageMap.set(src, img));
+      const cleanName = file.name.replace(/\.[^.]+$/, '') || 'Custom Sticker';
+      const customItem = {
+        id: uid('custom'),
+        name: cleanName,
+        src,
+        createdAt: Date.now() + added,
+      };
+      await saveCustomSticker(customItem);
+      state.customStickers.unshift(customItem);
+      added++;
+    } catch {
+      showToast(`Could not load "${file.name}"`);
+    }
+  }
+
+  if (added > 0) {
+    sfx.pop();
+    renderStickerCategoryPills();
+    renderStickerGrid();
+    showToast(
+      added === 1
+        ? 'Custom sticker uploaded! Click or drag it onto your photo ♡'
+        : `${added} custom stickers uploaded! ♡`
+    );
+  }
+}
+
+/* ---------------- Interactive Canvas Sticker Editor ---------------- */
+
+async function ensureStickerLoaded(src) {
+  if (!stickerImageMap.has(src)) {
+    const img = await loadStickerImage(src);
+    stickerImageMap.set(src, img);
+  }
+  return stickerImageMap.get(src);
+}
+
+async function addStickerToCanvas(src, dropPos = null) {
+  await ensureStickerLoaded(src);
+
+  if (state.mode !== 'decorate') {
+    setMode('decorate');
+    showToast('Sticker added! Snap or upload photos anytime ♡');
+  }
+
+  const layout = LAYOUTS[state.layoutId] || LAYOUTS.single;
+  const count = state.placedStickers.length;
+  const angle = count * 2.15;
+  const radius = count === 0 ? 0 : Math.min(layout.width, layout.height) * 0.2;
+  const offsetX = Math.cos(angle) * radius;
+  const offsetY = Math.sin(angle) * radius;
+
+  const newSticker = {
+    id: uid('st'),
+    src,
+    x: dropPos ? dropPos.x : layout.width / 2 + offsetX,
+    y: dropPos ? dropPos.y : layout.height / 2 + offsetY,
+    baseSize: Math.round(Math.min(layout.width, layout.height) * 0.22),
+    scale: 1,
+    rotation: 0,
+    flipX: false,
+  };
+
+  pushHistory();
+  state.placedStickers.push(newSticker);
+  state.selectedStickerId = newSticker.id;
+  sfx.pop();
+  syncStickerInspector();
+  scheduleCanvasRender();
+}
+
+function getSelectedSticker() {
+  return state.placedStickers.find((s) => s.id === state.selectedStickerId) || null;
+}
+
+function syncStickerInspector() {
+  const st = getSelectedSticker();
+  const hasSelection = Boolean(st);
+  els.stickerInspector.hidden = !hasSelection;
+  els.stickerQuickbar.hidden = !hasSelection;
+  if (!st) return;
+
+  els.stickerScaleSlider.value = String(st.scale);
+  els.stickerScaleVal.textContent = `${Math.round(st.scale * 100)}%`;
+  els.stickerRotateSlider.value = String(Math.round(st.rotation));
+  els.stickerRotateVal.textContent = `${Math.round(st.rotation)}°`;
+}
+
+function getCanvasPoint(clientX, clientY) {
+  const canvas = els.editorCanvas;
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((clientX - rect.left) / rect.width) * canvas.width,
+    y: ((clientY - rect.top) / rect.height) * canvas.height,
+  };
+}
+
+function toStickerLocal(st, px, py) {
+  const dx = px - st.x;
+  const dy = py - st.y;
+  const rad = (-st.rotation * Math.PI) / 180;
+  return {
+    lx: dx * Math.cos(rad) - dy * Math.sin(rad),
+    ly: dx * Math.sin(rad) + dy * Math.cos(rad),
+  };
+}
+
+function getStickerDimensions(st) {
+  const img = stickerImageMap.get(st.src);
+  const drawW = st.baseSize * st.scale;
+  const aspect = img ? (img.naturalHeight || 1) / (img.naturalWidth || 1) : 1;
+  const drawH = drawW * aspect;
+  return { drawW, drawH };
+}
+
+function hitTestCanvas(px, py) {
+  const selected = getSelectedSticker();
+  if (selected) {
+    const { drawW, drawH } = getStickerDimensions(selected);
+    const pad = 10;
+    const halfW = drawW / 2 + pad;
+    const halfH = drawH / 2 + pad;
+    const { lx, ly } = toStickerLocal(selected, px, py);
+
+    // Rotate handle
+    if (Math.hypot(lx, ly - (-halfH - 32)) <= 20) {
+      return { type: 'rotate', sticker: selected };
+    }
+    // Resize handle
+    if (Math.hypot(lx - halfW, ly - halfH) <= 20) {
+      return { type: 'resize', sticker: selected };
+    }
+  }
+
+  for (let i = state.placedStickers.length - 1; i >= 0; i--) {
+    const st = state.placedStickers[i];
+    const { drawW, drawH } = getStickerDimensions(st);
+    const pad = 10;
+    const { lx, ly } = toStickerLocal(st, px, py);
+    if (Math.abs(lx) <= drawW / 2 + pad && Math.abs(ly) <= drawH / 2 + pad) {
+      return { type: 'move', sticker: st };
+    }
+  }
+  return null;
+}
+
+function onCanvasPointerDown(e) {
+  const pt = getCanvasPoint(e.clientX, e.clientY);
+  const hit = hitTestCanvas(pt.x, pt.y);
+
+  if (!hit) {
+    if (state.selectedStickerId !== null) {
+      state.selectedStickerId = null;
+      syncStickerInspector();
+      scheduleCanvasRender();
+    }
+    return;
+  }
+
+  e.preventDefault();
+  els.editorCanvas.setPointerCapture(e.pointerId);
+  els.editorCanvas.focus({ preventScroll: true });
+
+  const st = hit.sticker;
+  state.selectedStickerId = st.id;
+  syncStickerInspector();
+
+  const snapshotBefore = cloneStickers(state.placedStickers);
+  const { drawW, drawH } = getStickerDimensions(st);
+
+  dragInteraction = {
+    mode: hit.type,
+    stickerId: st.id,
+    startX: pt.x,
+    startY: pt.y,
+    origX: st.x,
+    origY: st.y,
+    origScale: st.scale,
+    origDist: Math.max(20, Math.hypot(pt.x - st.x, pt.y - st.y)),
+    baseDiag: Math.max(40, Math.hypot(drawW / 2, drawH / 2)),
+    snapshotBefore,
+    changed: false,
+  };
+
+  scheduleCanvasRender();
+}
+
+function onCanvasPointerMove(e) {
+  const pt = getCanvasPoint(e.clientX, e.clientY);
+
+  if (!dragInteraction) {
+    const hit = hitTestCanvas(pt.x, pt.y);
+    if (!hit) {
+      els.editorCanvas.style.cursor = 'default';
+    } else if (hit.type === 'rotate') {
+      els.editorCanvas.style.cursor = 'crosshair';
+    } else if (hit.type === 'resize') {
+      els.editorCanvas.style.cursor = 'nwse-resize';
+    } else {
+      els.editorCanvas.style.cursor = 'grab';
+    }
+    return;
+  }
+
+  const st = state.placedStickers.find((s) => s.id === dragInteraction.stickerId);
+  if (!st) return;
+
+  dragInteraction.changed = true;
+
+  if (dragInteraction.mode === 'move') {
+    els.editorCanvas.style.cursor = 'grabbing';
+    st.x = dragInteraction.origX + (pt.x - dragInteraction.startX);
+    st.y = dragInteraction.origY + (pt.y - dragInteraction.startY);
+  } else if (dragInteraction.mode === 'rotate') {
+    const angleRad = Math.atan2(pt.y - st.y, pt.x - st.x);
+    let deg = (angleRad * 180) / Math.PI + 90;
+    if (deg > 180) deg -= 360;
+    if (deg < -180) deg += 360;
+    st.rotation = Math.round(deg);
+    syncStickerInspector();
+  } else if (dragInteraction.mode === 'resize') {
+    const dist = Math.hypot(pt.x - st.x, pt.y - st.y);
+    const ratio = dist / dragInteraction.origDist;
+    st.scale = Math.max(0.25, Math.min(2.8, dragInteraction.origScale * ratio));
+    syncStickerInspector();
+  }
+
+  scheduleCanvasRender();
+}
+
+function onCanvasPointerUp(e) {
+  if (!dragInteraction) return;
+  if (dragInteraction.changed) {
+    state.history.push(dragInteraction.snapshotBefore);
+    if (state.history.length > 30) state.history.shift();
+    els.undoBtn.disabled = state.history.length === 0;
+  }
+  dragInteraction = null;
+  els.editorCanvas.style.cursor = 'default';
+  if (els.editorCanvas.hasPointerCapture(e.pointerId)) {
+    els.editorCanvas.releasePointerCapture(e.pointerId);
+  }
+}
+
+function handleQuickbarAction(action) {
+  const idx = state.placedStickers.findIndex((s) => s.id === state.selectedStickerId);
+  if (idx === -1) return;
+  const st = state.placedStickers[idx];
+  pushHistory();
+
+  if (action === 'flip') {
+    st.flipX = !st.flipX;
+  } else if (action === 'front') {
+    if (idx < state.placedStickers.length - 1) {
+      state.placedStickers.splice(idx, 1);
+      state.placedStickers.push(st);
+    }
+  } else if (action === 'back') {
+    if (idx > 0) {
+      state.placedStickers.splice(idx, 1);
+      state.placedStickers.unshift(st);
+    }
+  } else if (action === 'duplicate') {
+    const copy = { ...st, id: uid('st'), x: st.x + 28, y: st.y + 28 };
+    state.placedStickers.push(copy);
+    state.selectedStickerId = copy.id;
+    syncStickerInspector();
+  } else if (action === 'delete') {
+    state.placedStickers.splice(idx, 1);
+    state.selectedStickerId = null;
+    syncStickerInspector();
+  }
+
+  sfx.pop();
+  scheduleCanvasRender();
+}
+
+/* ---------------- Export & Session Gallery ---------------- */
+
+function renderCleanExportCanvas() {
+  const layout = LAYOUTS[state.layoutId] || LAYOUTS.single;
+  const out = document.createElement('canvas');
+  out.width = layout.width;
+  out.height = layout.height;
+  const ctx = out.getContext('2d');
+  renderComposition(ctx, state, stickerImageMap, { includeSelection: false });
+  return out;
+}
+
+function saveCurrentToGallery() {
+  const out = renderCleanExportCanvas();
+  const dataUrl = out.toDataURL('image/png');
+  const snap = {
+    id: uid('snap'),
+    dataUrl,
+    layoutId: state.layoutId,
+    frameId: state.frameId,
+    frameColor: state.frameColor,
+    filterId: state.filterId,
+    caption: state.caption,
+    showDate: state.showDate,
+    photos: [...state.photos],
+    placedStickers: cloneStickers(state.placedStickers),
+  };
+  state.gallery.unshift(snap);
+  renderGallery();
+  return dataUrl;
+}
+
+function renderGallery() {
+  els.galleryCount.textContent = String(state.gallery.length);
+  els.galleryStrip.innerHTML = '';
+
+  if (state.gallery.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'gallery-empty';
+    empty.textContent = 'Your finished photobooth snaps will appear here ♡';
+    els.galleryStrip.appendChild(empty);
+    return;
+  }
+
+  state.gallery.forEach((snap) => {
+    const card = document.createElement('div');
+    card.className = 'gallery-item';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.title = 'Click to reload into editor';
+
+    const img = document.createElement('img');
+    img.src = snap.dataUrl;
+    img.alt = 'Saved photobooth snap';
+    card.appendChild(img);
+
+    const dl = document.createElement('button');
+    dl.type = 'button';
+    dl.className = 'gallery-dl';
+    dl.textContent = '⬇';
+    dl.title = 'Download this snap';
+    dl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerDownload(snap.dataUrl, `sugarsnap-${snap.id}.png`);
+    });
+    card.appendChild(dl);
+
+    const restore = () => {
+      state.layoutId = snap.layoutId;
+      state.frameId = snap.frameId;
+      state.frameColor = snap.frameColor;
+      state.filterId = snap.filterId;
+      state.caption = snap.caption;
+      state.showDate = snap.showDate;
+      state.photos = [...snap.photos];
+      state.placedStickers = cloneStickers(snap.placedStickers);
+      state.selectedStickerId = null;
+
+      els.frameCaptionInput.value = state.caption;
+      els.showDateCheckbox.checked = state.showDate;
+      els.layoutBtns.forEach((b) => {
+        const act = b.dataset.layout === state.layoutId;
+        b.classList.toggle('is-active', act);
+        b.setAttribute('aria-pressed', String(act));
+      });
+      renderFilterPills();
+      renderFrameGrid();
+      syncStickerInspector();
+      setMode('decorate');
+      scheduleCanvasRender();
+      showToast('Snap restored to editor! ♡');
+    };
+
+    card.addEventListener('click', restore);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        restore();
+      }
+    });
+
+    els.galleryStrip.appendChild(card);
+  });
+}
+
+function triggerDownload(dataUrl, filename) {
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+async function downloadComposition() {
+  const dataUrl = saveCurrentToGallery();
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  triggerDownload(dataUrl, `sugarsnap-${stamp}.png`);
+  sfx.pop();
+  showToast('Downloaded cute PNG! ♡');
+}
+
+async function copyCompositionToClipboard() {
+  if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+    showToast('Clipboard image copy is unavailable in this browser — use Download PNG!');
+    return;
+  }
+  const out = renderCleanExportCanvas();
+  out.toBlob(async (blob) => {
+    if (!blob) return;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      sfx.pop();
+      showToast('Copied image to clipboard! ♡');
+    } catch {
+      showToast('Could not copy to clipboard — try Download PNG!');
+    }
+  }, 'image/png');
+}
+
+/* ---------------- Wire Events & Init ---------------- */
+
+function setupDragAndDropZones() {
+  // Drop photos onto viewfinder
+  ['dragenter', 'dragover'].forEach((ev) => {
+    els.viewfinderShell.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.viewfinderShell.classList.add('is-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach((ev) => {
+    els.viewfinderShell.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.viewfinderShell.classList.remove('is-dragover');
+    });
+  });
+  els.viewfinderShell.addEventListener('drop', (e) => {
+    if (e.dataTransfer?.files?.length) {
+      handlePhotoFiles(e.dataTransfer.files);
+    }
+  });
+
+  // Drop stickers or files onto editor canvas
+  ['dragenter', 'dragover'].forEach((ev) => {
+    els.editorCanvasWrap.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.editorCanvasWrap.classList.add('is-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach((ev) => {
+    els.editorCanvasWrap.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.editorCanvasWrap.classList.remove('is-dragover');
+    });
+  });
+  els.editorCanvasWrap.addEventListener('drop', (e) => {
+    const stickerSrc = e.dataTransfer?.getData('application/x-sugarsnap-sticker');
+    if (stickerSrc) {
+      const pt = getCanvasPoint(e.clientX, e.clientY);
+      addStickerToCanvas(stickerSrc, pt);
+      return;
+    }
+    if (e.dataTransfer?.files?.length) {
+      handleStickerUploadFiles(e.dataTransfer.files);
+    }
+  });
+
+  // Drop files onto Upload Sticker dropzone
+  ['dragenter', 'dragover'].forEach((ev) => {
+    els.stickerDropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.stickerDropzone.classList.add('is-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach((ev) => {
+    els.stickerDropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.stickerDropzone.classList.remove('is-dragover');
+    });
+  });
+  els.stickerDropzone.addEventListener('drop', (e) => {
+    if (e.dataTransfer?.files?.length) {
+      handleStickerUploadFiles(e.dataTransfer.files);
+    }
+  });
+}
+
+function bindEvents() {
+  els.layoutBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setLayout(btn.dataset.layout));
+  });
+
+  els.soundToggleBtn.addEventListener('click', () => {
+    state.soundEnabled = !state.soundEnabled;
+    sfx.enabled = state.soundEnabled;
+    els.soundToggleBtn.setAttribute('aria-pressed', String(state.soundEnabled));
+    els.soundIcon.textContent = state.soundEnabled ? '🔊' : '🔇';
+    if (state.soundEnabled) sfx.pop();
+  });
+
+  els.modeSwitchBtn.addEventListener('click', () => {
+    setMode(state.mode === 'capture' ? 'decorate' : 'capture');
+  });
+
+  els.timerBtn.addEventListener('click', () => {
+    const cycle = [0, 3, 5];
+    const next = cycle[(cycle.indexOf(state.timerSeconds) + 1) % cycle.length];
+    state.timerSeconds = next;
+    els.timerLabel.textContent = next === 0 ? 'Off' : `${next}s`;
+  });
+
+  els.mirrorBtn.addEventListener('click', () => {
+    state.mirrored = !state.mirrored;
+    els.mirrorBtn.classList.toggle('is-active', state.mirrored);
+    els.mirrorBtn.setAttribute('aria-pressed', String(state.mirrored));
+    applyVideoFilterAndMirror();
+  });
+
+  els.shutterBtn.addEventListener('click', captureFromCamera);
+  els.retryCameraBtn.addEventListener('click', startCamera);
+  els.fallbackUploadBtn.addEventListener('click', () => els.photoUploadInput.click());
+  els.fallbackDemoBtn.addEventListener('click', fillDemoPhotos);
+  els.demoPhotoBtn.addEventListener('click', fillDemoPhotos);
+
+  els.photoUploadInput.addEventListener('change', (e) => {
+    if (e.target.files?.length) {
+      handlePhotoFiles(e.target.files);
+      e.target.value = '';
+    }
+  });
+
+  els.backToCameraBtn.addEventListener('click', () => setMode('capture'));
+  els.undoBtn.addEventListener('click', undoStickers);
+  els.clearStickersBtn.addEventListener('click', () => {
+    if (state.placedStickers.length === 0) return;
+    pushHistory();
+    state.placedStickers = [];
+    state.selectedStickerId = null;
+    syncStickerInspector();
+    scheduleCanvasRender();
+    showToast('Cleared all stickers');
+  });
+
+  els.saveSnapshotBtn.addEventListener('click', () => {
+    saveCurrentToGallery();
+    sfx.pop();
+    showToast('Saved to Recent Snaps! ♡');
+  });
+  els.copyImageBtn.addEventListener('click', copyCompositionToClipboard);
+  els.downloadBtn.addEventListener('click', downloadComposition);
+
+  // Sidebar tabs
+  els.tabFrames.addEventListener('click', () => switchSidebarTab('frames'));
+  els.tabStickers.addEventListener('click', () => switchSidebarTab('stickers'));
+
+  // Frame customizer
+  els.frameCaptionInput.addEventListener('input', (e) => {
+    state.caption = e.target.value;
+    scheduleCanvasRender();
+  });
+
+  els.showDateCheckbox.addEventListener('change', (e) => {
+    state.showDate = e.target.checked;
+    scheduleCanvasRender();
+  });
+
+  els.frameColorSwatches.addEventListener('click', (e) => {
+    const btn = e.target.closest('.swatch[data-color]');
+    if (!btn) return;
+    state.frameColor = btn.dataset.color;
+    els.frameColorSwatches.querySelectorAll('.swatch').forEach((s) => s.classList.remove('is-active'));
+    btn.classList.add('is-active');
+    drawLiveOverlay();
+    scheduleCanvasRender();
+  });
+
+  els.customFrameColor.addEventListener('input', (e) => {
+    state.frameColor = e.target.value;
+    els.frameColorSwatches.querySelectorAll('.swatch').forEach((s) => s.classList.remove('is-active'));
+    e.target.closest('.swatch')?.classList.add('is-active');
+    drawLiveOverlay();
+    scheduleCanvasRender();
+  });
+
+  // Sticker upload
+  els.stickerUploadInput.addEventListener('change', (e) => {
+    if (e.target.files?.length) {
+      handleStickerUploadFiles(e.target.files);
+      e.target.value = '';
+    }
+  });
+
+  // Selected sticker inspector sliders & quickbar
+  let sliderSnapshotSaved = false;
+  els.stickerScaleSlider.addEventListener('pointerdown', () => {
+    sliderSnapshotSaved = false;
+  });
+  els.stickerScaleSlider.addEventListener('input', (e) => {
+    const st = getSelectedSticker();
+    if (!st) return;
+    if (!sliderSnapshotSaved) {
+      pushHistory();
+      sliderSnapshotSaved = true;
+    }
+    st.scale = parseFloat(e.target.value);
+    els.stickerScaleVal.textContent = `${Math.round(st.scale * 100)}%`;
+    scheduleCanvasRender();
+  });
+
+  els.stickerRotateSlider.addEventListener('pointerdown', () => {
+    sliderSnapshotSaved = false;
+  });
+  els.stickerRotateSlider.addEventListener('input', (e) => {
+    const st = getSelectedSticker();
+    if (!st) return;
+    if (!sliderSnapshotSaved) {
+      pushHistory();
+      sliderSnapshotSaved = true;
+    }
+    st.rotation = parseInt(e.target.value, 10);
+    els.stickerRotateVal.textContent = `${st.rotation}°`;
+    scheduleCanvasRender();
+  });
+
+  els.deselectStickerBtn.addEventListener('click', () => {
+    state.selectedStickerId = null;
+    syncStickerInspector();
+    scheduleCanvasRender();
+  });
+
+  els.stickerQuickbar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (btn) handleQuickbarAction(btn.dataset.action);
+  });
+
+  // Canvas pointer events
+  els.editorCanvas.addEventListener('pointerdown', onCanvasPointerDown);
+  els.editorCanvas.addEventListener('pointermove', onCanvasPointerMove);
+  els.editorCanvas.addEventListener('pointerup', onCanvasPointerUp);
+  els.editorCanvas.addEventListener('pointercancel', onCanvasPointerUp);
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undoStickers();
+      return;
+    }
+
+    const st = getSelectedSticker();
+    if (!st || state.mode !== 'decorate') return;
+
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      handleQuickbarAction('delete');
+    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const step = e.shiftKey ? 14 : 4;
+      pushHistory();
+      if (e.key === 'ArrowUp') st.y -= step;
+      if (e.key === 'ArrowDown') st.y += step;
+      if (e.key === 'ArrowLeft') st.x -= step;
+      if (e.key === 'ArrowRight') st.x += step;
+      scheduleCanvasRender();
+    }
+  });
+
+  window.addEventListener('resize', drawLiveOverlay);
+  setupDragAndDropZones();
+}
+
+async function init() {
+  bindEvents();
+  renderFilterPills();
+  renderFrameGrid();
+  updateStageHeader();
+  renderGallery();
+
+  // Preload built-in sticker images & saved custom stickers
+  await Promise.allSettled(
+    BUILTIN_STICKERS.map((s) => loadStickerImage(s.src).then((img) => stickerImageMap.set(s.src, img)))
+  );
+
+  state.customStickers = await loadCustomStickers();
+  await Promise.allSettled(
+    state.customStickers.map((s) => loadStickerImage(s.src).then((img) => stickerImageMap.set(s.src, img)))
+  );
+
+  renderStickerCategoryPills();
+  renderStickerGrid();
+  drawEditorCanvas();
+  startCamera();
+}
+
+init();
+})();
