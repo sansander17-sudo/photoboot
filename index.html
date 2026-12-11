@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SugarSnap ♡ Cute Photobooth</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge" aria-hidden="true">♡</span>
+      <div class="brand-text">
+        <h1>SugarSnap</h1>
+        <span class="brand-sub">kawaii photobooth studio</span>
+      </div>
+    </div>
+
+    <div class="layout-switcher" role="group" aria-label="Photo layout">
+      <button type="button" class="pill-btn is-active" data-layout="single" aria-pressed="true">
+        <span class="pill-icon" aria-hidden="true">▢</span> 1-Cut
+      </button>
+      <button type="button" class="pill-btn" data-layout="duo" aria-pressed="false">
+        <span class="pill-icon" aria-hidden="true">日</span> 2-Cut
+      </button>
+      <button type="button" class="pill-btn" data-layout="strip4" aria-pressed="false">
+        <span class="pill-icon" aria-hidden="true">目</span> 4-Cut Strip
+      </button>
+      <button type="button" class="pill-btn" data-layout="grid4" aria-pressed="false">
+        <span class="pill-icon" aria-hidden="true">田</span> 2×2 Grid
+      </button>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="soundToggleBtn" class="icon-pill" aria-pressed="true" title="Toggle cute sound effects">
+        <span id="soundIcon" aria-hidden="true">🔊</span>
+        <span class="hide-sm">Sounds</span>
+      </button>
+      <button type="button" id="modeSwitchBtn" class="icon-pill accent-outline" title="Switch between Camera and Sticker Editor">
+        <span id="modeSwitchIcon" aria-hidden="true">✨</span>
+        <span id="modeSwitchLabel">Decorate</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="studio">
+    <!-- Left / Center Stage -->
+    <section class="stage-column" aria-label="Photobooth stage">
+      <div class="stage-card">
+        <div class="stage-header">
+          <div class="slot-progress" id="slotProgress" aria-live="polite">
+            <span class="status-dot"></span>
+            <span id="stageStatusText">Ready to snap!</span>
+          </div>
+          <div class="slot-thumbs" id="slotThumbs" aria-label="Photo slots"></div>
+        </div>
+
+        <!-- Capture View -->
+        <div class="stage-viewport" id="captureView">
+          <div class="viewfinder-shell" id="viewfinderShell">
+            <video id="cameraVideo" autoplay playsinline muted></video>
+            <canvas id="liveOverlayCanvas" class="live-overlay-canvas" aria-hidden="true"></canvas>
+
+            <!-- Camera unavailable / idle fallback -->
+            <div class="camera-fallback" id="cameraFallback" hidden>
+              <div class="fallback-card">
+                <div class="fallback-emoji" aria-hidden="true">📷</div>
+                <h2 id="fallbackTitle">Camera not connected</h2>
+                <p id="fallbackDesc">Allow camera access to snap live photos, or upload photos / try our cute demo portrait!</p>
+                <div class="fallback-actions">
+                  <button type="button" id="retryCameraBtn" class="btn btn-primary">Enable Camera</button>
+                  <button type="button" id="fallbackUploadBtn" class="btn btn-secondary">Upload Photo</button>
+                  <button type="button" id="fallbackDemoBtn" class="btn btn-ghost">Try Demo Photo ✨</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Countdown Overlay -->
+            <div class="countdown-overlay" id="countdownOverlay" hidden aria-live="assertive">
+              <span class="countdown-number" id="countdownNumber">3</span>
+            </div>
+
+            <!-- Flash Overlay -->
+            <div class="flash-overlay" id="flashOverlay" aria-hidden="true"></div>
+          </div>
+
+          <!-- Capture Controls -->
+          <div class="stage-controls">
+            <div class="control-group">
+              <button type="button" id="timerBtn" class="chip-btn" title="Countdown timer">
+                ⏱ <span id="timerLabel">3s</span>
+              </button>
+              <button type="button" id="mirrorBtn" class="chip-btn is-active" aria-pressed="true" title="Mirror camera preview">
+                🪞 Mirror
+              </button>
+            </div>
+
+            <button type="button" id="shutterBtn" class="shutter-btn" aria-label="Take photo">
+              <span class="shutter-inner">
+                <span class="shutter-heart" aria-hidden="true">♡</span>
+              </span>
+            </button>
+
+            <div class="control-group">
+              <label class="chip-btn upload-photo-label" tabindex="0">
+                🖼 Upload
+                <input type="file" id="photoUploadInput" accept="image/*" multiple hidden />
+              </label>
+              <button type="button" id="demoPhotoBtn" class="chip-btn" title="Fill with cute illustrated demo photo">
+                ✨ Demo
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Decorate / Canvas Editor View -->
+        <div class="stage-viewport" id="decorateView" hidden>
+          <div class="editor-canvas-wrap" id="editorCanvasWrap">
+            <canvas id="editorCanvas" tabindex="0" aria-label="Interactive photobooth canvas. Drag stickers to move, use handles to resize or rotate, or use arrow keys to nudge."></canvas>
+
+            <!-- Floating Selected Sticker Quick Bar -->
+            <div class="sticker-quickbar" id="stickerQuickbar" hidden role="toolbar" aria-label="Selected sticker actions">
+              <button type="button" data-action="flip" title="Flip horizontally">↔ Flip</button>
+              <button type="button" data-action="front" title="Bring forward">↑ Front</button>
+              <button type="button" data-action="back" title="Send backward">↓ Back</button>
+              <button type="button" data-action="duplicate" title="Duplicate sticker">⧉ Copy</button>
+              <button type="button" data-action="delete" class="danger" title="Remove sticker">✕ Delete</button>
+            </div>
+          </div>
+
+          <div class="stage-controls editor-controls">
+            <div class="control-group">
+              <button type="button" id="backToCameraBtn" class="btn btn-secondary">
+                📷 Retake / Photos
+              </button>
+              <button type="button" id="undoBtn" class="chip-btn" disabled title="Undo (Ctrl+Z)">
+                ↩ Undo
+              </button>
+              <button type="button" id="clearStickersBtn" class="chip-btn" title="Remove all stickers">
+                🧹 Clear
+              </button>
+            </div>
+
+            <div class="control-group">
+              <button type="button" id="saveSnapshotBtn" class="btn btn-secondary" title="Save to session strip">
+                📌 Save Snap
+              </button>
+              <button type="button" id="copyImageBtn" class="btn btn-secondary" title="Copy PNG to clipboard">
+                📋 Copy
+              </button>
+              <button type="button" id="downloadBtn" class="btn btn-primary">
+                ⬇ Download PNG
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Session Gallery Strip -->
+      <section class="gallery-card" id="gallerySection" aria-label="Recent snaps">
+        <div class="gallery-header">
+          <h3>Recent Snaps <span class="count-pill" id="galleryCount">0</span></h3>
+          <span class="gallery-hint">Click any snap to download or re-edit</span>
+        </div>
+        <div class="gallery-strip" id="galleryStrip">
+          <div class="gallery-empty">Your finished photobooth snaps will appear here ♡</div>
+        </div>
+      </section>
+    </section>
+
+    <!-- Right Sidebar: Frames & Stickers -->
+    <aside class="studio-sidebar" aria-label="Frames and stickers panel">
+      <div class="sidebar-tabs" role="tablist">
+        <button type="button" role="tab" id="tabFrames" class="sidebar-tab is-active" aria-selected="true" aria-controls="panelFrames">
+          🖼 Frames &amp; Filters
+        </button>
+        <button type="button" role="tab" id="tabStickers" class="sidebar-tab" aria-selected="false" aria-controls="panelStickers">
+          ✨ Stickers
+        </button>
+      </div>
+
+      <!-- Frames & Filters Panel -->
+      <div id="panelFrames" class="sidebar-panel" role="tabpanel" aria-labelledby="tabFrames">
+        <div class="panel-section">
+          <div class="section-title-row">
+            <h3>Photo Filter</h3>
+          </div>
+          <div class="filter-pills" id="filterPills" role="group" aria-label="Photo color filters"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-title-row">
+            <h3>Cute Frames</h3>
+            <span class="section-sub">Works on all layouts</span>
+          </div>
+          <div class="frame-grid" id="frameGrid"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-title-row">
+            <h3>Frame Details</h3>
+          </div>
+          <div class="frame-customizer">
+            <label class="field-label" for="frameCaptionInput">Custom Caption</label>
+            <input
+              type="text"
+              id="frameCaptionInput"
+              class="text-input"
+              maxlength="36"
+              placeholder="e.g. besties forever ♡"
+              value="SugarSnap ♡"
+            />
+
+            <div class="color-row">
+              <span class="field-label">Tint / Accent</span>
+              <div class="swatch-list" id="frameColorSwatches">
+                <button type="button" class="swatch is-active" data-color="" title="Frame default" aria-label="Default frame color">✦</button>
+                <button type="button" class="swatch" data-color="#FF8FB1" style="--swatch:#FF8FB1" aria-label="Strawberry pink"></button>
+                <button type="button" class="swatch" data-color="#FFD166" style="--swatch:#FFD166" aria-label="Buttercup yellow"></button>
+                <button type="button" class="swatch" data-color="#9BF6FF" style="--swatch:#9BF6FF" aria-label="Sky blue"></button>
+                <button type="button" class="swatch" data-color="#B8EBD0" style="--swatch:#B8EBD0" aria-label="Matcha mint"></button>
+                <button type="button" class="swatch" data-color="#D7B9FF" style="--swatch:#D7B9FF" aria-label="Lavender"></button>
+                <button type="button" class="swatch" data-color="#2B2638" style="--swatch:#2B2638" aria-label="Charcoal"></button>
+                <label class="swatch color-picker-swatch" title="Pick custom color">
+                  🎨
+                  <input type="color" id="customFrameColor" value="#ff8fb1" aria-label="Custom frame color" />
+                </label>
+              </div>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="showDateCheckbox" checked />
+              <span>Stamp today's date on frame</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stickers Panel -->
+      <div id="panelStickers" class="sidebar-panel" role="tabpanel" aria-labelledby="tabStickers" hidden>
+        <!-- Upload Your Own Sticker -->
+        <div class="panel-section">
+          <div class="upload-sticker-box" id="stickerDropzone">
+            <div class="upload-sticker-info">
+              <span class="upload-badge">Upload Your Own ♡</span>
+              <p>Drop PNG, WebP, SVG, GIF or JPG stickers here</p>
+              <label class="checkbox-row compact" title="Automatically make bright white backgrounds transparent when uploading">
+                <input type="checkbox" id="removeWhiteBgCheckbox" />
+                <span>Auto-remove white background</span>
+              </label>
+            </div>
+            <label class="btn btn-primary btn-sm upload-sticker-btn">
+              + Upload Sticker
+              <input type="file" id="stickerUploadInput" accept="image/*" multiple hidden />
+            </label>
+          </div>
+        </div>
+
+        <!-- Selected Sticker Inspector -->
+        <div class="panel-section sticker-inspector" id="stickerInspector" hidden>
+          <div class="section-title-row">
+            <h3>Selected Sticker</h3>
+            <button type="button" id="deselectStickerBtn" class="text-link">Done</button>
+          </div>
+          <div class="slider-row">
+            <label for="stickerScaleSlider">Size</label>
+            <input type="range" id="stickerScaleSlider" min="0.25" max="2.5" step="0.02" value="1" />
+            <span id="stickerScaleVal">100%</span>
+          </div>
+          <div class="slider-row">
+            <label for="stickerRotateSlider">Rotate</label>
+            <input type="range" id="stickerRotateSlider" min="-180" max="180" step="1" value="0" />
+            <span id="stickerRotateVal">0°</span>
+          </div>
+        </div>
+
+        <!-- Category Filter -->
+        <div class="panel-section">
+          <div class="category-pills" id="stickerCategoryPills" role="group" aria-label="Sticker categories"></div>
+        </div>
+
+        <!-- Sticker Grid -->
+        <div class="panel-section sticker-grid-wrap">
+          <div class="sticker-grid" id="stickerGrid"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script defer src="./src/audio.js"></script>
+  <script defer src="./src/storage.js"></script>
+  <script defer src="./src/stickers.js"></script>
+  <script defer src="./src/frames.js"></script>
+  <script defer src="./src/app.js"></script>
+</body>
+</html>
