@@ -1210,10 +1210,10 @@
       dl.type = 'button';
       dl.className = 'gallery-dl';
       dl.textContent = '⬇';
-      dl.title = 'Download this snap';
-      dl.addEventListener('click', (e) => {
+      dl.title = 'Save or share this snap';
+      dl.addEventListener('click', async (e) => {
         e.stopPropagation();
-        triggerDownload(snap.dataUrl, `sugarsnap-${snap.id}.png`);
+        await saveOrShareImage(snap.dataUrl, `sugarsnap-${snap.id}.png`);
       });
       card.appendChild(dl);
 
@@ -1278,17 +1278,61 @@
     link.remove();
   }
 
+  function createPngFile(dataUrl, filename) {
+    const [metadata, encodedData] = dataUrl.split(',', 2);
+    const mimeMatch = metadata.match(/^data:(image\/png);base64$/);
+    if (!mimeMatch || !encodedData) {
+      throw new Error('Expected a base64-encoded PNG data URL.');
+    }
+
+    const binary = atob(encodedData);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new File([bytes], filename, { type: mimeMatch[1] });
+  }
+
+  async function saveOrShareImage(dataUrl, filename) {
+    if (
+      typeof File !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function'
+    ) {
+      try {
+        const file = createPngFile(dataUrl, filename);
+        if (navigator.canShare({ files: [file] })) {
+          showToast('Choose “Save Image” in the share sheet to add it to Photos.');
+          await navigator.share({ files: [file], title: 'SugarSnap photo' });
+          showToast('Share complete. If you chose Save Image, check Photos. ♡');
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          showToast('Sharing cancelled. Your snap is still in Recent Snaps.');
+          return;
+        }
+        console.error('Unable to share photobooth image:', err);
+        showToast('Sharing failed; downloading the PNG to Files instead.');
+        triggerDownload(dataUrl, filename);
+        return;
+      }
+    }
+
+    triggerDownload(dataUrl, filename);
+    showToast('Downloaded to Files. Use Share → Save Image to add it to Photos.');
+  }
+
   async function downloadComposition() {
     const dataUrl = saveCurrentToGallery();
     triggerPrintAnimation(dataUrl);
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    triggerDownload(dataUrl, `sugarsnap-${stamp}.png`);
-    showToast('Printed & downloaded PNG! ♡');
+    await saveOrShareImage(dataUrl, `sugarsnap-${stamp}.png`);
   }
 
   async function copyCompositionToClipboard() {
     if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
-      showToast('Clipboard image copy is unavailable in this browser — use Download PNG!');
+      showToast('Clipboard image copy is unavailable in this browser — use Save to Photos!');
       return;
     }
     const out = renderCleanExportCanvas();
@@ -1299,7 +1343,7 @@
         sfx.pop();
         showToast('Copied image to clipboard! ♡');
       } catch {
-        showToast('Could not copy to clipboard — try Download PNG!');
+        showToast('Could not copy to clipboard — try Save to Photos!');
       }
     }, 'image/png');
   }
@@ -1456,12 +1500,11 @@
 
     // Ejected print sheet interactions
     els.dismissPrintBtn.addEventListener('click', dismissPrintSheet);
-    els.printedFilmFrame.addEventListener('click', () => {
+    els.printedFilmFrame.addEventListener('click', async () => {
       if (!els.printedPreviewImg.src) return;
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      triggerDownload(els.printedPreviewImg.src, `sugarsnap-print-${stamp}.png`);
       sfx.pop();
-      showToast('Downloaded printed strip! ♡');
+      await saveOrShareImage(els.printedPreviewImg.src, `sugarsnap-print-${stamp}.png`);
     });
 
     els.backToCameraBtn.addEventListener('click', () => setMode('capture'));
