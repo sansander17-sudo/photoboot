@@ -42,6 +42,17 @@
       </div>
 
       <div class="topbar-actions">
+        <button
+          type="button"
+          id="galleryToggleBtn"
+          class="icon-pill"
+          aria-expanded="false"
+          aria-controls="gallerySection"
+          title="Show recent snaps"
+        >
+          <span>Recent Snaps</span>
+          <span class="count-pill" id="galleryCount">0</span>
+        </button>
         <button type="button" id="soundToggleBtn" class="icon-pill" aria-pressed="true" title="Toggle camera sound effects">
           <span id="soundIcon" aria-hidden="true">🔊</span>
           <span class="hide-sm">SFX</span>
@@ -52,15 +63,11 @@
         </button>
       </div>
     </div>
-  </header>
 
-  <!-- 3-Column Studio Workspace -->
-  <main class="studio">
-    <!-- Left Column: 35mm Filmstrip Recent Snaps -->
-    <aside class="filmstrip-column" id="gallerySection" aria-label="Recent snaps filmstrip">
+    <dialog class="filmstrip-column" id="gallerySection" aria-labelledby="galleryTitle">
       <div class="filmstrip-header">
-        <span>Recent Snaps</span>
-        <span class="count-pill" id="galleryCount">0</span>
+        <span id="galleryTitle">Recent Snaps</span>
+        <button type="button" id="closeGalleryBtn" class="gallery-close-btn" aria-label="Close recent snaps">×</button>
       </div>
       <div class="filmstrip-body">
         <div class="sprocket-rail left" aria-hidden="true"></div>
@@ -70,8 +77,11 @@
         <div class="sprocket-rail right" aria-hidden="true"></div>
       </div>
       <div class="filmstrip-footer" aria-hidden="true">⌄</div>
-    </aside>
+    </dialog>
+  </header>
 
+  <!-- Camera and editing workspace -->
+  <main class="studio">
     <!-- Center Column: Tactile Retro Instant Camera + Printer -->
     <section class="camera-stage-column" aria-label="Instant camera photobooth">
       <div class="camera-assembly">

@@ -215,22 +215,31 @@ label {
 }
 
 /* ============================================================================
- * Main 3-Column Studio Grid
+ * Main Studio Grid
  * ========================================================================== */
 .studio {
   max-width: 1460px;
   margin: 0 auto;
   padding: 20px 22px 60px;
   display: grid;
-  grid-template-columns: 164px minmax(0, 1fr) 310px;
+  grid-template-columns: minmax(0, 1fr) 310px;
   gap: 20px;
   align-items: start;
 }
 
 /* ============================================================================
- * Left Column: 35mm Filmstrip Recent Snaps
+ * Recent Snaps Popover
  * ========================================================================== */
 .filmstrip-column {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 100;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(82vh, 760px);
+  margin: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
   background: var(--cream-light);
   border: var(--border-ink);
   border-radius: 16px;
@@ -238,6 +247,15 @@ label {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.filmstrip-column:not([open]) {
+  display: none;
+}
+
+.filmstrip-column::backdrop {
+  background: rgba(45, 36, 30, 0.58);
+  backdrop-filter: blur(2px);
 }
 
 .filmstrip-header {
@@ -251,6 +269,24 @@ label {
   font-size: 0.82rem;
   font-weight: 800;
   color: var(--ink);
+}
+
+.gallery-close-btn {
+  width: 26px;
+  height: 26px;
+  border: var(--border-thin);
+  border-radius: 50%;
+  background: var(--cream-light);
+  color: var(--ink);
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gallery-close-btn:hover {
+  background: var(--coral);
+  color: #fff;
 }
 
 .count-pill {
@@ -267,9 +303,9 @@ label {
   background: var(--film-dark);
   border: var(--border-thin);
   border-radius: 8px;
-  padding: 8px 18px;
-  min-height: 430px;
-  max-height: 540px;
+  padding: 16px;
+  min-height: 220px;
+  max-height: min(58vh, 520px);
   overflow-y: auto;
 }
 
@@ -297,9 +333,13 @@ label {
 }
 
 .gallery-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 12px;
+}
+
+.filmstrip-column .sprocket-rail {
+  display: none;
 }
 
 .gallery-empty {
@@ -309,6 +349,7 @@ label {
   text-align: center;
   padding: 28px 6px;
   line-height: 1.4;
+  grid-column: 1 / -1;
 }
 
 .gallery-item {
@@ -1924,30 +1965,6 @@ label {
   .studio {
     grid-template-columns: minmax(0, 1fr) 300px;
   }
-
-  .filmstrip-column {
-    grid-column: 1 / -1;
-    order: 3;
-  }
-
-  .filmstrip-body {
-    min-height: auto;
-    max-height: none;
-    padding: 16px 10px;
-  }
-
-  .sprocket-rail {
-    display: none;
-  }
-
-  .gallery-strip {
-    flex-direction: row;
-    overflow-x: auto;
-  }
-
-  .gallery-item {
-    flex: 0 0 92px;
-  }
 }
 
 @media (max-width: 880px) {
@@ -1985,6 +2002,21 @@ label {
 @media (max-width: 600px) {
   .topbar {
     padding: 10px 14px;
+  }
+
+  .filmstrip-column {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 32px);
+  }
+
+  .filmstrip-body {
+    min-height: min(38vh, 240px);
+    max-height: 55vh;
+    padding: 12px;
+  }
+
+  .gallery-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hide-sm {

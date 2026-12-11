@@ -108,6 +108,9 @@
     copyImageBtn: document.getElementById('copyImageBtn'),
     downloadBtn: document.getElementById('downloadBtn'),
 
+    galleryToggleBtn: document.getElementById('galleryToggleBtn'),
+    gallerySection: document.getElementById('gallerySection'),
+    closeGalleryBtn: document.getElementById('closeGalleryBtn'),
     galleryCount: document.getElementById('galleryCount'),
     galleryStrip: document.getElementById('galleryStrip'),
 
@@ -1236,6 +1239,8 @@
         renderFilterPills();
         renderFrameGrid();
         syncStickerInspector();
+        setGalleryOpen(false);
+        els.galleryToggleBtn.focus();
         setMode('decorate');
         scheduleCanvasRender();
         showToast('Snap restored to editor! ♡');
@@ -1251,6 +1256,17 @@
 
       els.galleryStrip.appendChild(card);
     });
+  }
+
+  function setGalleryOpen(isOpen) {
+    if (isOpen && !els.gallerySection.open) {
+      els.gallerySection.showModal();
+    } else if (!isOpen && els.gallerySection.open) {
+      els.gallerySection.close();
+    }
+
+    els.galleryToggleBtn.setAttribute('aria-expanded', String(els.gallerySection.open));
+    els.galleryToggleBtn.title = els.gallerySection.open ? 'Hide recent snaps' : 'Show recent snaps';
   }
 
   function triggerDownload(dataUrl, filename) {
@@ -1378,6 +1394,18 @@
 
     els.soundToggleBtn.addEventListener('click', toggleSound);
     els.cameraSoundSwitch.addEventListener('click', toggleSound);
+
+    els.galleryToggleBtn.addEventListener('click', () => {
+      setGalleryOpen(!els.gallerySection.open);
+    });
+    els.gallerySection.addEventListener('close', () => {
+      els.galleryToggleBtn.setAttribute('aria-expanded', 'false');
+      els.galleryToggleBtn.title = 'Show recent snaps';
+    });
+    els.closeGalleryBtn.addEventListener('click', () => {
+      setGalleryOpen(false);
+      els.galleryToggleBtn.focus();
+    });
 
     els.modeSwitchBtn.addEventListener('click', () => {
       setMode(state.mode === 'capture' ? 'decorate' : 'capture');
