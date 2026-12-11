@@ -3,175 +3,352 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SugarSnap ♡ Cute Photobooth</title>
+  <title>SugarSnap ♡ Retro Instant Photobooth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Quicksand:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="app-bg" aria-hidden="true"></div>
 
+  <!-- Top Navigation Header -->
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge" aria-hidden="true">♡</span>
-      <div class="brand-text">
+      <div class="brand-title-row">
         <h1>SugarSnap</h1>
-        <span class="brand-sub">kawaii photobooth studio</span>
+        <span class="brand-heart" aria-hidden="true">♡</span>
       </div>
+      <span class="brand-sub">kawaii photobooth studio</span>
     </div>
 
-    <div class="layout-switcher" role="group" aria-label="Photo layout">
-      <button type="button" class="pill-btn is-active" data-layout="single" aria-pressed="true">
-        <span class="pill-icon" aria-hidden="true">▢</span> 1-Cut
-      </button>
-      <button type="button" class="pill-btn" data-layout="duo" aria-pressed="false">
-        <span class="pill-icon" aria-hidden="true">日</span> 2-Cut
-      </button>
-      <button type="button" class="pill-btn" data-layout="strip4" aria-pressed="false">
-        <span class="pill-icon" aria-hidden="true">目</span> 4-Cut Strip
-      </button>
-      <button type="button" class="pill-btn" data-layout="grid4" aria-pressed="false">
-        <span class="pill-icon" aria-hidden="true">田</span> 2×2 Grid
-      </button>
-    </div>
+    <div class="topbar-right">
+      <div class="layout-switcher" role="group" aria-label="Photo layout">
+        <button type="button" class="pill-btn is-active" data-layout="single" aria-pressed="true">
+          <span class="pill-icon" aria-hidden="true">▢</span> 1-Cut
+        </button>
+        <button type="button" class="pill-btn" data-layout="duo" aria-pressed="false">
+          <span class="pill-icon" aria-hidden="true">日</span> 2-Cut
+        </button>
+        <button type="button" class="pill-btn" data-layout="strip4" aria-pressed="false">
+          <span class="pill-icon" aria-hidden="true">目</span> 4-Cut Strip
+        </button>
+        <button type="button" class="pill-btn" data-layout="grid4" aria-pressed="false">
+          <span class="pill-icon" aria-hidden="true">田</span> 2×2 Grid
+        </button>
+      </div>
 
-    <div class="topbar-actions">
-      <button type="button" id="soundToggleBtn" class="icon-pill" aria-pressed="true" title="Toggle cute sound effects">
-        <span id="soundIcon" aria-hidden="true">🔊</span>
-        <span class="hide-sm">Sounds</span>
-      </button>
-      <button type="button" id="modeSwitchBtn" class="icon-pill accent-outline" title="Switch between Camera and Sticker Editor">
-        <span id="modeSwitchIcon" aria-hidden="true">✨</span>
-        <span id="modeSwitchLabel">Decorate</span>
-      </button>
+      <div class="topbar-actions">
+        <button type="button" id="soundToggleBtn" class="icon-pill" aria-pressed="true" title="Toggle camera sound effects">
+          <span id="soundIcon" aria-hidden="true">🔊</span>
+          <span class="hide-sm">SFX</span>
+        </button>
+        <button type="button" id="modeSwitchBtn" class="icon-pill accent-dark" title="Switch between Camera and Sticker Editor">
+          <span id="modeSwitchLabel">Decorate</span>
+          <span id="modeSwitchIcon" aria-hidden="true">✨</span>
+        </button>
+      </div>
     </div>
   </header>
 
+  <!-- 3-Column Studio Workspace -->
   <main class="studio">
-    <!-- Left / Center Stage -->
-    <section class="stage-column" aria-label="Photobooth stage">
-      <div class="stage-card">
-        <div class="stage-header">
-          <div class="slot-progress" id="slotProgress" aria-live="polite">
-            <span class="status-dot"></span>
-            <span id="stageStatusText">Ready to snap!</span>
-          </div>
-          <div class="slot-thumbs" id="slotThumbs" aria-label="Photo slots"></div>
+    <!-- Left Column: 35mm Filmstrip Recent Snaps -->
+    <aside class="filmstrip-column" id="gallerySection" aria-label="Recent snaps filmstrip">
+      <div class="filmstrip-header">
+        <span>Recent Snaps</span>
+        <span class="count-pill" id="galleryCount">0</span>
+      </div>
+      <div class="filmstrip-body">
+        <div class="sprocket-rail left" aria-hidden="true"></div>
+        <div class="gallery-strip" id="galleryStrip">
+          <div class="gallery-empty">Snap a photo to load film ♡</div>
         </div>
+        <div class="sprocket-rail right" aria-hidden="true"></div>
+      </div>
+      <div class="filmstrip-footer" aria-hidden="true">⌄</div>
+    </aside>
 
-        <!-- Capture View -->
-        <div class="stage-viewport" id="captureView">
-          <div class="viewfinder-shell" id="viewfinderShell">
-            <video id="cameraVideo" autoplay playsinline muted></video>
-            <canvas id="liveOverlayCanvas" class="live-overlay-canvas" aria-hidden="true"></canvas>
-
-            <!-- Camera unavailable / idle fallback -->
-            <div class="camera-fallback" id="cameraFallback" hidden>
-              <div class="fallback-card">
-                <div class="fallback-emoji" aria-hidden="true">📷</div>
-                <h2 id="fallbackTitle">Camera not connected</h2>
-                <p id="fallbackDesc">Allow camera access to snap live photos, or upload photos / try our cute demo portrait!</p>
-                <div class="fallback-actions">
-                  <button type="button" id="retryCameraBtn" class="btn btn-primary">Enable Camera</button>
-                  <button type="button" id="fallbackUploadBtn" class="btn btn-secondary">Upload Photo</button>
-                  <button type="button" id="fallbackDemoBtn" class="btn btn-ghost">Try Demo Photo ✨</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Countdown Overlay -->
-            <div class="countdown-overlay" id="countdownOverlay" hidden aria-live="assertive">
-              <span class="countdown-number" id="countdownNumber">3</span>
-            </div>
-
-            <!-- Flash Overlay -->
-            <div class="flash-overlay" id="flashOverlay" aria-hidden="true"></div>
-          </div>
-
-          <!-- Capture Controls -->
-          <div class="stage-controls">
-            <div class="control-group">
-              <button type="button" id="timerBtn" class="chip-btn" title="Countdown timer">
-                ⏱ <span id="timerLabel">3s</span>
-              </button>
-              <button type="button" id="mirrorBtn" class="chip-btn is-active" aria-pressed="true" title="Mirror camera preview">
-                🪞 Mirror
-              </button>
-            </div>
-
-            <button type="button" id="shutterBtn" class="shutter-btn" aria-label="Take photo">
-              <span class="shutter-inner">
+    <!-- Center Column: Tactile Retro Instant Camera + Printer -->
+    <section class="camera-stage-column" aria-label="Instant camera photobooth">
+      <div class="camera-assembly">
+        <!-- Top Camera Deck (Shutter, Exposure Dial, Flash, Viewfinder Window) -->
+        <div class="camera-top-deck">
+          <div class="deck-left-controls">
+            <button type="button" id="shutterBtn" class="top-shutter-btn" aria-label="Take photo" title="Press Shutter to Snap!">
+              <span class="shutter-cap">
                 <span class="shutter-heart" aria-hidden="true">♡</span>
               </span>
             </button>
+            <div class="exposure-wheel" aria-hidden="true" title="Retro exposure dial"></div>
+          </div>
 
-            <div class="control-group">
-              <label class="chip-btn upload-photo-label" tabindex="0">
-                🖼 Upload
-                <input type="file" id="photoUploadInput" accept="image/*" multiple hidden />
-              </label>
-              <button type="button" id="demoPhotoBtn" class="chip-btn" title="Fill with cute illustrated demo photo">
-                ✨ Demo
-              </button>
-            </div>
+          <div class="flash-window" aria-hidden="true">
+            <div class="flash-glass"></div>
+          </div>
+
+          <div class="deck-right-controls">
+            <div class="mini-top-button" aria-hidden="true"></div>
           </div>
         </div>
 
-        <!-- Decorate / Canvas Editor View -->
-        <div class="stage-viewport" id="decorateView" hidden>
-          <div class="editor-canvas-wrap" id="editorCanvasWrap">
-            <canvas id="editorCanvas" tabindex="0" aria-label="Interactive photobooth canvas. Drag stickers to move, use handles to resize or rotate, or use arrow keys to nudge."></canvas>
+        <!-- Main Camera Body -->
+        <div class="camera-body">
+          <!-- Left Strap Lug -->
+          <div class="strap-lug left" aria-hidden="true"><span></span></div>
 
-            <!-- Floating Selected Sticker Quick Bar -->
-            <div class="sticker-quickbar" id="stickerQuickbar" hidden role="toolbar" aria-label="Selected sticker actions">
-              <button type="button" data-action="flip" title="Flip horizontally">↔ Flip</button>
-              <button type="button" data-action="front" title="Bring forward">↑ Front</button>
-              <button type="button" data-action="back" title="Send backward">↓ Back</button>
-              <button type="button" data-action="duplicate" title="Duplicate sticker">⧉ Copy</button>
-              <button type="button" data-action="delete" class="danger" title="Remove sticker">✕ Delete</button>
+          <!-- Left Camera Cladding: Layout Rotary Dial, ON/OFF Switch, Mirror Dial -->
+          <div class="camera-left-panel">
+            <div class="strap-eyelet" aria-hidden="true"></div>
+
+            <!-- Interactive Rotary Layout Dial -->
+            <div class="rotary-dial-wrap">
+              <div class="dial-pointer" aria-hidden="true">▼</div>
+              <div class="rotary-dial" id="layoutDial" role="group" aria-label="Camera layout dial">
+                <button type="button" class="dial-pos pos-top is-active" data-dial-layout="single" title="1-Cut">
+                  <span>1-CUT</span>
+                </button>
+                <button type="button" class="dial-pos pos-right" data-dial-layout="strip4" title="4-Cut Strip">
+                  <span>4-CUT</span>
+                </button>
+                <button type="button" class="dial-pos pos-bottom" data-dial-layout="grid4" title="2x2 Grid">
+                  <span>2×2</span>
+                </button>
+                <button type="button" class="dial-pos pos-left" data-dial-layout="duo" title="2-Cut">
+                  <span>2-CUT</span>
+                </button>
+                <button type="button" id="cycleLayoutDialBtn" class="dial-center-cap" title="Rotate layout dial">
+                  <span class="dial-needle" id="layoutDialNeedle"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Physical ON / OFF Sound Rocker Switch -->
+            <div class="rocker-switch-row">
+              <div class="rocker-labels" aria-hidden="true">
+                <span>ON</span>
+                <span>OFF</span>
+              </div>
+              <button
+                type="button"
+                id="cameraSoundSwitch"
+                class="rocker-switch is-on"
+                aria-pressed="true"
+                title="Toggle camera sound effects"
+              >
+                <span class="rocker-thumb"></span>
+              </button>
+            </div>
+
+            <!-- Mirror Flip Rotary Button -->
+            <div class="mirror-dial-row">
+              <button
+                type="button"
+                id="mirrorBtn"
+                class="hardware-knob-btn is-active"
+                aria-pressed="true"
+                title="Flip / Mirror camera"
+              >
+                ↻
+              </button>
             </div>
           </div>
 
-          <div class="stage-controls editor-controls">
-            <div class="control-group">
-              <button type="button" id="backToCameraBtn" class="btn btn-secondary">
-                📷 Retake / Photos
-              </button>
-              <button type="button" id="undoBtn" class="chip-btn" disabled title="Undo (Ctrl+Z)">
-                ↩ Undo
-              </button>
-              <button type="button" id="clearStickersBtn" class="chip-btn" title="Remove all stickers">
-                🧹 Clear
-              </button>
+          <!-- Center Camera LCD Screen -->
+          <div class="camera-lcd-bezel">
+            <!-- Top LCD Status & Photo Slots Bar -->
+            <div class="lcd-topbar">
+              <div class="slot-progress" id="slotProgress" aria-live="polite">
+                <span class="status-dot"></span>
+                <span id="stageStatusText">Ready to snap!</span>
+              </div>
+              <div class="slot-thumbs" id="slotThumbs" aria-label="Photo slots"></div>
             </div>
 
-            <div class="control-group">
-              <button type="button" id="saveSnapshotBtn" class="btn btn-secondary" title="Save to session strip">
-                📌 Save Snap
+            <!-- LCD Viewport 1: Live Camera Capture -->
+            <div class="stage-viewport" id="captureView">
+              <div class="viewfinder-shell" id="viewfinderShell">
+                <video id="cameraVideo" autoplay playsinline muted></video>
+                <canvas id="liveOverlayCanvas" class="live-overlay-canvas" aria-hidden="true"></canvas>
+
+                <!-- Camera HUD Overlays -->
+                <div class="lcd-hud-top-right" aria-hidden="true">
+                  <span class="hud-heart">♥</span>
+                  <span class="hud-battery"><span></span></span>
+                </div>
+
+                <div class="lcd-hud-reticle" aria-hidden="true">+</div>
+
+                <div class="lcd-hud-bottom">
+                  <span class="hud-speaker" aria-hidden="true">🔊</span>
+                  <button type="button" id="lcdQuickSnapBtn" class="lcd-ready-pill" title="Snap photo">
+                    Ready! ♡
+                  </button>
+                  <span class="hud-mirror-badge" id="hudMirrorBadge" aria-hidden="true">◫</span>
+                </div>
+
+                <!-- Camera Unavailable / Fallback -->
+                <div class="camera-fallback" id="cameraFallback" hidden>
+                  <div class="fallback-card">
+                    <div class="fallback-emoji" aria-hidden="true">📷</div>
+                    <h2 id="fallbackTitle">Camera not connected</h2>
+                    <p id="fallbackDesc">Allow camera access to snap live photos, or upload / try a cute demo portrait!</p>
+                    <div class="fallback-actions">
+                      <button type="button" id="retryCameraBtn" class="btn btn-primary">Enable Camera</button>
+                      <button type="button" id="fallbackUploadBtn" class="btn btn-secondary">Upload Photo</button>
+                      <button type="button" id="fallbackDemoBtn" class="btn btn-coral">Try Demo ✨</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Countdown Overlay -->
+                <div class="countdown-overlay" id="countdownOverlay" hidden aria-live="assertive">
+                  <span class="countdown-number" id="countdownNumber">3</span>
+                </div>
+
+                <!-- Flash Overlay -->
+                <div class="flash-overlay" id="flashOverlay" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <!-- LCD Viewport 2: Decorate & Sticker Canvas -->
+            <div class="stage-viewport" id="decorateView" hidden>
+              <div class="editor-canvas-wrap" id="editorCanvasWrap">
+                <canvas
+                  id="editorCanvas"
+                  tabindex="0"
+                  aria-label="Interactive photobooth canvas. Drag stickers to move, use handles to resize or rotate, or use arrow keys to nudge."
+                ></canvas>
+
+                <!-- Floating Selected Sticker Quick Bar -->
+                <div class="sticker-quickbar" id="stickerQuickbar" hidden role="toolbar" aria-label="Selected sticker actions">
+                  <button type="button" data-action="flip" title="Flip horizontally">↔ Flip</button>
+                  <button type="button" data-action="front" title="Bring forward">↑ Front</button>
+                  <button type="button" data-action="back" title="Send backward">↓ Back</button>
+                  <button type="button" data-action="duplicate" title="Duplicate sticker">⧉ Copy</button>
+                  <button type="button" data-action="delete" class="danger" title="Remove sticker">✕ Delete</button>
+                </div>
+              </div>
+
+              <!-- LCD Action Pills (Matching Mockup Bottom Controls) -->
+              <div class="lcd-action-bar">
+                <button type="button" id="downloadBtn" class="lcd-pill-btn primary">
+                  ⬇ Download PNG
+                </button>
+                <button type="button" id="saveSnapshotBtn" class="lcd-pill-btn">
+                  📌 Save to Gallery
+                </button>
+                <button type="button" id="backToCameraBtn" class="lcd-pill-btn">
+                  📷 Retake
+                </button>
+                <button type="button" id="copyImageBtn" class="lcd-pill-btn">
+                  📋 Copy
+                </button>
+                <button type="button" id="undoBtn" class="lcd-pill-btn" disabled title="Undo (Ctrl+Z)">
+                  ↩ Undo
+                </button>
+                <button type="button" id="clearStickersBtn" class="lcd-pill-btn" title="Remove all stickers">
+                  🧹 Clear
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Camera Cladding: Viewfinder, Filter Dial, Hardware Buttons -->
+          <div class="camera-right-panel">
+            <!-- Optical Viewfinder Window -->
+            <div class="optical-viewfinder" aria-hidden="true">
+              <div class="viewfinder-lens"></div>
+            </div>
+
+            <!-- Filter Selector Dial -->
+            <button
+              type="button"
+              id="filterDialBtn"
+              class="filter-rotary-knob"
+              title="Click to cycle camera color filters"
+              aria-label="Cycle photo filter"
+            >
+              <span class="knob-inner">
+                <span class="knob-slot"></span>
+              </span>
+            </button>
+
+            <!-- Tactile Hardware Buttons -->
+            <div class="hardware-btn-stack">
+              <button type="button" id="timerBtn" class="hw-pill-btn" title="Countdown timer">
+                <span>TIMER</span>
+                <span id="timerLabel" class="hw-badge">3s</span>
               </button>
-              <button type="button" id="copyImageBtn" class="btn btn-secondary" title="Copy PNG to clipboard">
-                📋 Copy
+
+              <button type="button" id="demoPhotoBtn" class="hw-pill-btn" title="Fill with cute illustrated demo portrait">
+                <span>DEMO</span>
+                <span aria-hidden="true">✨</span>
               </button>
-              <button type="button" id="downloadBtn" class="btn btn-primary">
-                ⬇ Download PNG
+
+              <label class="hw-pill-btn hw-coral upload-photo-label" tabindex="0" title="Upload photos from device">
+                <span>UPLOAD</span>
+                <input type="file" id="photoUploadInput" accept="image/*" multiple hidden />
+              </label>
+            </div>
+          </div>
+
+          <!-- Right Strap Lug -->
+          <div class="strap-lug right" aria-hidden="true"><span></span></div>
+        </div>
+
+        <!-- Camera Bottom Base & Thermal Printer Slot -->
+        <div class="camera-printer-base" id="printerUnit">
+          <div class="printer-label">
+            <span aria-hidden="true">♡</span> PRINTING <span aria-hidden="true">♡</span>
+          </div>
+
+          <div class="printer-slot-recess">
+            <div class="printer-slot-opening"></div>
+          </div>
+
+          <!-- Ejecting Photo Print Sheet -->
+          <div class="printer-eject-viewport" id="printerEjectViewport" aria-live="polite">
+            <div class="printed-paper-sheet" id="printedPaperSheet" hidden>
+              <button
+                type="button"
+                id="dismissPrintBtn"
+                class="tear-print-btn"
+                title="Tear off print"
+                aria-label="Close printed photo preview"
+              >
+                ✕
               </button>
+
+              <div class="printed-film-frame" id="printedFilmFrame" title="Click to open or download print">
+                <div class="film-sprockets left" aria-hidden="true"></div>
+                <img id="printedPreviewImg" src="" alt="Freshly printed photobooth strip" />
+                <div class="film-sprockets right" aria-hidden="true"></div>
+              </div>
+
+              <div class="print-progress-card">
+                <div class="print-progress-label" id="printProgressText">
+                  PRINTING MEMORIES... 0% ♡
+                </div>
+                <div class="print-progress-track">
+                  <div class="print-progress-fill" id="printProgressFill"></div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
-
-      <!-- Session Gallery Strip -->
-      <section class="gallery-card" id="gallerySection" aria-label="Recent snaps">
-        <div class="gallery-header">
-          <h3>Recent Snaps <span class="count-pill" id="galleryCount">0</span></h3>
-          <span class="gallery-hint">Click any snap to download or re-edit</span>
-        </div>
-        <div class="gallery-strip" id="galleryStrip">
-          <div class="gallery-empty">Your finished photobooth snaps will appear here ♡</div>
-        </div>
-      </section>
     </section>
 
-    <!-- Right Sidebar: Frames & Stickers -->
+    <!-- Right Column: FRAME & STICKERS Hardware Drawer -->
     <aside class="studio-sidebar" aria-label="Frames and stickers panel">
+      <div class="sidebar-drawer-header">
+        <span>FRAME &amp; STICKERS</span>
+      </div>
+
       <div class="sidebar-tabs" role="tablist">
         <button type="button" role="tab" id="tabFrames" class="sidebar-tab is-active" aria-selected="true" aria-controls="panelFrames">
           🖼 Frames &amp; Filters
@@ -185,17 +362,17 @@
       <div id="panelFrames" class="sidebar-panel" role="tabpanel" aria-labelledby="tabFrames">
         <div class="panel-section">
           <div class="section-title-row">
-            <h3>Photo Filter</h3>
+            <h3>Frames</h3>
+            <span class="section-sub">All layouts</span>
           </div>
-          <div class="filter-pills" id="filterPills" role="group" aria-label="Photo color filters"></div>
+          <div class="frame-grid" id="frameGrid"></div>
         </div>
 
         <div class="panel-section">
           <div class="section-title-row">
-            <h3>Cute Frames</h3>
-            <span class="section-sub">Works on all layouts</span>
+            <h3>Photo Filter</h3>
           </div>
-          <div class="frame-grid" id="frameGrid"></div>
+          <div class="filter-pills" id="filterPills" role="group" aria-label="Photo color filters"></div>
         </div>
 
         <div class="panel-section">
@@ -225,7 +402,7 @@
                 <button type="button" class="swatch" data-color="#2B2638" style="--swatch:#2B2638" aria-label="Charcoal"></button>
                 <label class="swatch color-picker-swatch" title="Pick custom color">
                   🎨
-                  <input type="color" id="customFrameColor" value="#ff8fb1" aria-label="Custom frame color" />
+                  <input type="color" id="customFrameColor" value="#e8a838" aria-label="Custom frame color" />
                 </label>
               </div>
             </div>
@@ -251,7 +428,7 @@
                 <span>Auto-remove white background</span>
               </label>
             </div>
-            <label class="btn btn-primary btn-sm upload-sticker-btn">
+            <label class="btn btn-coral btn-sm upload-sticker-btn">
               + Upload Sticker
               <input type="file" id="stickerUploadInput" accept="image/*" multiple hidden />
             </label>

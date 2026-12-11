@@ -52,6 +52,20 @@
     pop() {
       this.playTone(698.46, 0.07, 'sine', 0.08);
     }
+
+    print() {
+      const ctx = this.getContext();
+      if (!ctx) return;
+      // Subtle mechanical thermal printer stepper pulses
+      const pulses = [0, 140, 280, 420, 560, 720, 900, 1100];
+      pulses.forEach((delay, idx) => {
+        setTimeout(() => {
+          const pitch = idx === pulses.length - 1 ? 880 : 210 + (idx % 2) * 35;
+          const wave = idx === pulses.length - 1 ? 'sine' : 'triangle';
+          this.playTone(pitch, 0.055, wave, 0.045);
+        }, delay);
+      });
+    }
   }
 
   NS.sfx = new SoundEffects();
