@@ -252,10 +252,22 @@
                 <span id="timerLabel" class="hw-badge">3s</span>
               </button>
 
+              <button type="button" id="switchCameraBtn" class="hw-pill-btn" hidden disabled aria-label="Switch to back camera">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span id="switchCameraLabel">BACK CAM</span>
+              </button>
+
               <label class="hw-pill-btn hw-coral upload-photo-label" tabindex="0" title="Upload photos from device">
                 <span>UPLOAD</span>
                 <input type="file" id="photoUploadInput" accept="image/*" multiple hidden />
               </label>
+
+              <button type="button" id="toolsToggle" class="hw-pill-btn tools-toggle" aria-expanded="false" aria-controls="cameraTools">
+                Frames &amp; Stickers
+              </button>
             </div>
           </div>
 
@@ -297,6 +309,7 @@
     </section>
 
     <!-- Right Column: FRAME & STICKERS Hardware Drawer -->
+    <div id="cameraTools" class="tools-drawer" inert>
     <aside class="studio-sidebar" aria-label="Frames and stickers panel">
       <div class="sidebar-drawer-header">
         <span>FRAME &amp; STICKERS</span>
@@ -417,6 +430,7 @@
         </div>
       </div>
     </aside>
+    </div>
   </main>
 
   <dialog id="decorateView" class="photo-editor" aria-labelledby="editorTitle">

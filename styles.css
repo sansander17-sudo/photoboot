@@ -218,13 +218,56 @@ label {
  * Main Studio Grid
  * ========================================================================== */
 .studio {
+  --drawer-width: 320px;
+  --drawer-motion: 0.42s cubic-bezier(0.22, 0.75, 0.28, 1);
   max-width: 1460px;
   margin: 0 auto;
   padding: 20px 22px 60px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 310px;
-  gap: 20px;
-  align-items: start;
+  transition: padding-right var(--drawer-motion);
+  overflow-x: clip;
+}
+
+@media (min-width: 881px) {
+  .studio:has(.tools-drawer:not([inert])) {
+    padding-right: calc(22px + var(--drawer-width));
+  }
+
+  /* The camera shell masks the retracted tray. */
+  .camera-assembly {
+    isolation: isolate;
+  }
+
+  .tools-drawer {
+    position: absolute;
+    z-index: -1;
+    inset: 5% auto 5% calc(100% - 16px);
+    width: calc(var(--drawer-width) + 18px);
+    padding: 10px 10px 10px 30px;
+    border: var(--border-ink);
+    border-radius: 0 22px 22px 0;
+    background: linear-gradient(90deg, #806b51, transparent 12%),
+      linear-gradient(#fffcf3, var(--cream-shell) 22%, #dfd1b9);
+    box-shadow: inset 0 3px 2px #fffc, inset -3px -4px 5px #442c1833,
+      0 4px #958269, 0 6px var(--ink), 2px 12px 18px #38241030;
+    transition: transform var(--drawer-motion);
+  }
+
+  .tools-drawer[inert] {
+    transform: translateX(calc(-1 * var(--drawer-width)));
+  }
+
+  .tools-drawer .studio-sidebar {
+    height: 100%;
+    max-height: none;
+  }
+
+  .strap-lug.right {
+    transition: transform var(--drawer-motion);
+  }
+
+  .camera-body:has(.tools-drawer:not([inert])) .strap-lug.right {
+    transform: translateX(var(--drawer-width));
+  }
 }
 
 /* ============================================================================
@@ -1364,6 +1407,18 @@ body:has(.photo-editor[open]) {
   transform: translateY(-1px);
 }
 
+.tools-toggle {
+  background-color: var(--mustard-soft);
+  font-size: 0.68rem;
+  letter-spacing: 0;
+}
+
+.tools-toggle[aria-expanded="true"] {
+  background-color: var(--mustard);
+  box-shadow: inset 0 2px 4px #56341c55, 0 1px 0 #644932;
+  transform: translateY(2px);
+}
+
 .hw-pill-btn:active {
   transform: translateY(1.5px);
   box-shadow: 0 1px 0 var(--ink);
@@ -1518,8 +1573,6 @@ body:has(.photo-editor[open]) {
   border-radius: 18px;
   box-shadow: var(--shadow-hard);
   overflow: hidden;
-  position: sticky;
-  top: 84px;
   max-height: calc(100vh - 104px);
   display: flex;
   flex-direction: column;
@@ -1534,6 +1587,39 @@ body:has(.photo-editor[open]) {
   font-weight: 800;
   letter-spacing: 0.03em;
   color: var(--ink);
+}
+
+.tools-drawer .studio-sidebar {
+  border-radius: 12px;
+  box-shadow: 0 1px 1px #fffc, 0 -2px 3px #34241355;
+}
+
+.tools-drawer .sidebar-tabs {
+  grid-template-columns: 1.2fr 1fr;
+}
+
+.tools-drawer .sidebar-tab {
+  padding-inline: 4px;
+}
+
+.tools-drawer .sidebar-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--cream-light);
+  background: linear-gradient(var(--sage), var(--sage-dark));
+  box-shadow: inset 0 2px 1px #fff3, inset 0 -3px var(--mustard);
+}
+
+.tools-drawer .sidebar-drawer-header::before,
+.tools-drawer .sidebar-drawer-header::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--ink);
+  background: linear-gradient(135deg, #fff8e9 42%, #6e5b45 43% 57%, #cebfa7 58%);
+  box-shadow: 0 1px 1px #0005;
 }
 
 .sidebar-tabs {
@@ -1992,20 +2078,26 @@ body:has(.photo-editor[open]) {
 /* ============================================================================
  * Responsive Breakpoints
  * ========================================================================== */
-@media (max-width: 1180px) {
-  .studio {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
-}
-
 @media (max-width: 880px) {
-  .studio {
-    grid-template-columns: minmax(0, 1fr);
+  .tools-drawer {
+    position: relative;
+    overflow: hidden;
+    max-height: min(60dvh, 520px);
+    transition: max-height var(--drawer-motion), margin-top var(--drawer-motion);
   }
 
-  .studio-sidebar {
-    position: static;
-    max-height: none;
+  .tools-drawer[inert] {
+    max-height: 0;
+    margin-top: -14px;
+  }
+
+  .tools-drawer .studio-sidebar {
+    max-height: min(60dvh, 520px);
+    transition: transform var(--drawer-motion);
+  }
+
+  .tools-drawer[inert] .studio-sidebar {
+    transform: translateY(-100%);
   }
 
   .camera-body {
@@ -2027,6 +2119,12 @@ body:has(.photo-editor[open]) {
 
   .hardware-btn-stack {
     flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+  }
+
+  .hw-pill-btn {
     width: auto;
   }
 
@@ -2070,15 +2168,6 @@ body:has(.photo-editor[open]) {
   .camera-left-panel,
   .hardware-btn-stack {
     gap: 6px;
-  }
-
-  .hardware-btn-stack {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
-  .hw-pill-btn {
-    width: auto;
   }
 
   .filmstrip-column {

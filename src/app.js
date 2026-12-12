@@ -27,7 +27,8 @@
     caption: 'SugarSnap ♡',
     showDate: true,
     timerSeconds: 3,
-    mirrored: true,
+    facingMode: 'user',
+    mirrorByFacing: { user: true, environment: false },
     soundEnabled: true,
     activeSlot: 0,
     photos: [null], // Array<{ src: string, img: HTMLImageElement } | null>
@@ -42,6 +43,7 @@
 
   const stickerImageMap = new Map();
   let mediaStream = null;
+  let cameraStarting = false;
   let dragInteraction = null;
   let rafPending = false;
   let printRefreshTimer = null;
@@ -66,6 +68,8 @@
     closeEditorBtn: document.getElementById('closeEditorBtn'),
     sidebar: document.querySelector('.studio-sidebar'),
     studio: document.querySelector('.studio'),
+    toolsToggle: document.getElementById('toolsToggle'),
+    toolsDrawer: document.getElementById('cameraTools'),
     viewfinderShell: document.getElementById('viewfinderShell'),
     cameraVideo: document.getElementById('cameraVideo'),
     cameraFallback: document.getElementById('cameraFallback'),
@@ -82,6 +86,8 @@
     timerBtn: document.getElementById('timerBtn'),
     timerLabel: document.getElementById('timerLabel'),
     mirrorBtn: document.getElementById('mirrorBtn'),
+    switchCameraBtn: document.getElementById('switchCameraBtn'),
+    switchCameraLabel: document.getElementById('switchCameraLabel'),
     shutterBtn: document.getElementById('shutterBtn'),
     lcdQuickSnapBtn: document.getElementById('lcdQuickSnapBtn'),
     photoUploadInput: document.getElementById('photoUploadInput'),
@@ -237,7 +243,21 @@
 
   /* ---------------- Camera & Photo Loading ---------------- */
 
-  async function startCamera() {
+  function isMobileCameraDevice() {
+    // iPadOS can identify itself as a Mac when requesting desktop sites.
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  async function requestCamera(facingMode) {
+    return navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false,
+    });
+  }
+
+  async function startCamera(target = state.facingMode) {
+    if (cameraStarting || state.isCountingDown) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showCameraFallback(
         'Live camera needs HTTPS or localhost',
@@ -246,30 +266,46 @@
       return;
     }
 
+    cameraStarting = true;
+    els.switchCameraBtn.disabled = true;
     try {
-      if (mediaStream) {
-        mediaStream.getTracks().forEach((t) => t.stop());
+      // Release the old lens before opening another one on mobile.
+      mediaStream?.getTracks().forEach((track) => track.stop());
+      mediaStream = null;
+      els.cameraVideo.srcObject = null;
+      const switching = target !== state.facingMode;
+      let requested = target;
+      try {
+        mediaStream = await requestCamera(switching ? { exact: target } : target);
+      } catch (error) {
+        if (!switching || error.name === 'NotAllowedError') throw error;
+        requested = state.facingMode;
+        mediaStream = await requestCamera(requested);
       }
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
-        audio: false,
-      });
+      const actual = mediaStream.getVideoTracks()[0].getSettings?.().facingMode;
+      state.facingMode = (actual === 'user' || actual === 'environment') ? actual : requested;
+      const next = state.facingMode === 'user' ? 'back' : 'front';
+      els.switchCameraLabel.textContent = next.toUpperCase() + ' CAM';
+      els.switchCameraBtn.setAttribute('aria-label', 'Switch to ' + next + ' camera');
       els.cameraVideo.srcObject = mediaStream;
       els.cameraFallback.hidden = true;
       applyVideoFilterAndMirror();
+      if (switching && state.facingMode !== target) {
+        showToast('The other camera is unavailable. Keeping the current camera.');
+      }
     } catch (err) {
       const cameraErrors = {
         NotAllowedError: [
           'Camera permission paused',
-          'Allow camera access in Chrome settings, then click Enable Camera again.'
+          'Allow camera access in your browser settings, then try again.'
         ],
         PermissionDeniedError: [
           'Camera permission paused',
-          'Allow camera access in Chrome settings, then click Enable Camera again.'
+          'Allow camera access in your browser settings, then try again.'
         ],
         NotFoundError: [
-          'No webcam detected',
-          'Windows does not report an available camera. Connect or enable a camera, then retry.'
+          'No camera detected',
+          'Check that a camera is available on this device, then retry.'
         ],
         NotReadableError: [
           'Camera is already in use',
@@ -281,7 +317,7 @@
         ],
         SecurityError: [
           'Camera blocked by browser settings',
-          'Allow camera access for this site and for desktop apps in Windows settings, then retry.'
+          'Allow camera access for this site in your browser and device settings, then retry.'
         ],
       };
       const errorName = err && err.name;
@@ -293,6 +329,9 @@
         console.error('Unable to start camera:', err);
       }
       showCameraFallback(cameraError[0], cameraError[1]);
+    } finally {
+      cameraStarting = false;
+      els.switchCameraBtn.disabled = !mediaStream;
     }
   }
 
@@ -305,7 +344,10 @@
   function applyVideoFilterAndMirror() {
     const filterDef = PHOTO_FILTERS.find((f) => f.id === state.filterId) || PHOTO_FILTERS[0];
     els.cameraVideo.style.filter = filterDef.css;
-    els.cameraVideo.classList.toggle('is-mirrored', state.mirrored);
+    const mirrored = state.mirrorByFacing[state.facingMode];
+    els.cameraVideo.classList.toggle('is-mirrored', mirrored);
+    els.mirrorBtn.classList.toggle('is-active', mirrored);
+    els.mirrorBtn.setAttribute('aria-pressed', String(mirrored));
   }
 
   function loadImageElement(src) {
@@ -334,6 +376,7 @@
     if (state.timerSeconds > 0) {
       state.isCountingDown = true;
       els.shutterBtn.disabled = true;
+      els.switchCameraBtn.disabled = true;
       els.countdownOverlay.hidden = false;
 
       for (let sec = state.timerSeconds; sec >= 1; sec--) {
@@ -347,6 +390,7 @@
 
       els.countdownOverlay.hidden = true;
       els.shutterBtn.disabled = false;
+      els.switchCameraBtn.disabled = false;
       state.isCountingDown = false;
     }
 
@@ -358,7 +402,7 @@
     cap.height = vh;
     const ctx = cap.getContext('2d');
 
-    if (state.mirrored) {
+    if (state.mirrorByFacing[state.facingMode]) {
       ctx.translate(vw, 0);
       ctx.scale(-1, 1);
     }
@@ -559,6 +603,37 @@
 
   /* ---------------- Mode, Layout & Header ---------------- */
 
+  function setupToolsDrawer() {
+    document.querySelector('.camera-body').append(els.toolsDrawer);
+
+    function setOpen(open) {
+      els.toolsDrawer.inert = !open;
+      els.toolsToggle.setAttribute('aria-expanded', String(open));
+    }
+    els.toolsToggle.addEventListener('click', () => setOpen(els.toolsDrawer.inert));
+    els.toolsDrawer.addEventListener('transitionend', (event) => {
+      if (event.target !== els.toolsDrawer || event.propertyName !== 'max-height' ||
+          els.toolsDrawer.inert || els.decorateView.open) return;
+      // Reveal the panel without scrolling the toggle behind the sticky header.
+      const bottom = els.toolsDrawer.getBoundingClientRect().bottom;
+      const top = els.toolsToggle.getBoundingClientRect().top;
+      const header = document.querySelector('.topbar').getBoundingClientRect().bottom;
+      const distance = Math.min(bottom - window.innerHeight + 12, top - header - 12);
+      if (distance > 0) {
+        window.scrollBy({
+          top: distance,
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        });
+      }
+    });
+    els.studio.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !els.toolsDrawer.inert) {
+        setOpen(false);
+        els.toolsToggle.focus();
+      }
+    });
+  }
+
   function openEditor() {
     if (els.decorateView.open || state.isCountingDown) return;
     // Keep the same controls and event listeners available inside the modal.
@@ -570,7 +645,7 @@
 
   function closeEditor() {
     els.decorateView.close();
-    els.studio.append(els.sidebar);
+    els.toolsDrawer.append(els.sidebar);
     document.body.append(els.toastRegion);
     syncViewfinder();
     applyVideoFilterAndMirror();
@@ -1421,10 +1496,13 @@
       sfx.pop();
     });
 
+    els.switchCameraBtn.hidden = !isMobileCameraDevice();
+    els.switchCameraBtn.addEventListener('click', () => {
+      startCamera(state.facingMode === 'user' ? 'environment' : 'user');
+    });
+
     els.mirrorBtn.addEventListener('click', () => {
-      state.mirrored = !state.mirrored;
-      els.mirrorBtn.classList.toggle('is-active', state.mirrored);
-      els.mirrorBtn.setAttribute('aria-pressed', String(state.mirrored));
+      state.mirrorByFacing[state.facingMode] = !state.mirrorByFacing[state.facingMode];
       applyVideoFilterAndMirror();
       sfx.pop();
     });
@@ -1444,7 +1522,7 @@
 
     els.shutterBtn.addEventListener('click', captureFromCamera);
     els.lcdQuickSnapBtn.addEventListener('click', captureFromCamera);
-    els.retryCameraBtn.addEventListener('click', startCamera);
+    els.retryCameraBtn.addEventListener('click', () => startCamera());
     els.fallbackUploadBtn.addEventListener('click', () => els.photoUploadInput.click());
     els.fallbackDemoBtn.addEventListener('click', fillDemoPhotos);
 
@@ -1600,6 +1678,7 @@
 
   async function init() {
     bindEvents();
+    setupToolsDrawer();
     syncSoundControls();
     syncLayoutDialVisuals(state.layoutId);
     syncViewfinder();
@@ -1607,6 +1686,7 @@
     renderFrameGrid();
     updateStageHeader();
     renderGallery();
+    startCamera();
 
     // Preload built-in sticker images & saved custom stickers
     await Promise.allSettled(
@@ -1621,7 +1701,6 @@
     renderStickerCategoryPills();
     renderStickerGrid();
     drawEditorCanvas();
-    startCamera();
   }
 
   init();
