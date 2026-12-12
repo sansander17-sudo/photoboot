@@ -11,6 +11,7 @@
 
   // Coordinates are in print pixels. The live camera uses these same openings.
   const templates = {
+    ...NS.stripTemplates,
     airmail: {
       name: 'Airmail', layoutId: 'strip3', width: 720, height: 1900,
       slots: strip(3, 62, 78, 596, 396, 64), radius: 0,
@@ -132,6 +133,7 @@
   }
 
   function background(ctx, id) {
+    if (templates[id].paint) return templates[id].paint(ctx);
     const { width, height, paper } = templates[id];
     if (id === 'airmail') {
       ctx.save();
@@ -288,6 +290,7 @@
   }
 
   function foreground(ctx, id, values) {
+    if (templates[id].caption) return templates[id].caption(ctx, values, lettering);
     const { slots } = templates[id];
     const white = '#fffaf6';
     ctx.save();

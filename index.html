@@ -315,7 +315,11 @@
     <div id="cameraTools" class="tools-drawer" inert>
     <aside class="studio-sidebar" aria-label="Frames and stickers panel">
       <div class="sidebar-drawer-header">
-        <span>FRAME &amp; STICKERS</span>
+        <span>FRAMES &amp; STICKERS</span>
+        <button type="button" id="expandTools" aria-label="Expand frames and stickers" aria-haspopup="dialog" title="Expand frames and stickers">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg>
+        </button>
+        <button type="button" id="collapseTools" aria-label="Close expanded panel" title="Close">×</button>
       </div>
 
       <div class="sidebar-tabs" role="tablist">
@@ -447,7 +451,10 @@
   <dialog id="decorateView" class="photo-editor" aria-labelledby="editorTitle">
     <header class="editor-heading">
       <h2 id="editorTitle">Preview &amp; edit</h2>
-      <button type="button" id="closeEditorBtn" class="lcd-pill-btn primary" autofocus>Done ✓</button>
+      <button type="button" id="closeEditorBtn" class="lcd-pill-btn" autofocus>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Back to camera
+      </button>
     </header>
     <div class="editor-preview">
       <div class="editor-canvas-wrap" id="editorCanvasWrap">
@@ -469,33 +476,29 @@
 
       <!-- Photo actions -->
       <div class="lcd-action-bar">
-        <button
-          type="button"
-          id="downloadBtn"
-          class="lcd-pill-btn primary"
-          title="Download this photo as a PNG"
-        >
-          ⬇ Download PNG
+        <div class="sticker-actions" role="group" aria-label="Sticker edits">
+          <button type="button" id="undoBtn" class="lcd-pill-btn" disabled title="Undo sticker edit (Ctrl+Z)">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11a6 6 0 0 1 6 6v3"/></svg>
+            Undo
+          </button>
+          <button type="button" id="clearStickersBtn" class="lcd-pill-btn" title="Remove all stickers" aria-label="Clear stickers">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 15 10-11a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L12 21H8l-4-4a2 2 0 0 1 0-2ZM9 10l8 7m-5 4h10"/></svg>
+            Clear
+          </button>
+        </div>
+        <button type="button" id="copyImageBtn" class="lcd-pill-btn" title="Copy photo to clipboard" aria-label="Copy photo">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>
+          Copy
         </button>
-        <button type="button" id="saveSnapshotBtn" class="lcd-pill-btn">
-          📌 Save to Gallery
-        </button>
-        <button type="button" id="backToCameraBtn" class="lcd-pill-btn">
-          📷 Back to camera
-        </button>
-        <button type="button" id="copyImageBtn" class="lcd-pill-btn">
-          📋 Copy
-        </button>
-        <button type="button" id="undoBtn" class="lcd-pill-btn" disabled title="Undo (Ctrl+Z)">
-          ↩ Undo
-        </button>
-        <button type="button" id="clearStickersBtn" class="lcd-pill-btn" title="Remove all stickers">
-          🧹 Clear
+        <button type="button" id="downloadBtn" class="lcd-pill-btn primary" title="Download this photo as a PNG">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+          <span>Download PNG</span>
         </button>
       </div>
     </div>
   </dialog>
 
+  <dialog id="toolsPopup" aria-label="Frames and stickers"></dialog>
   <dialog id="framePreview" class="frame-preview" aria-labelledby="framePreviewTitle">
     <header class="editor-heading">
       <h2 id="framePreviewTitle"></h2>
@@ -515,6 +518,8 @@
   <script defer src="./assets/sticker-sheets.js"></script>
   <script defer src="./assets/sticker-extras.js"></script>
   <script defer src="./src/scrapbook.js"></script>
+  <script defer src="./assets/strip-art.js"></script>
+  <script defer src="./src/collection.js"></script>
   <script defer src="./src/templates.js"></script>
   <script defer src="./src/frames.js"></script>
   <script defer src="./src/app.js"></script>

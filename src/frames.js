@@ -17,6 +17,14 @@ const PHOTO_FILTERS = [
   { id: 'dreamy', name: 'Dreamy Pink', css: 'brightness(1.06) saturate(1.2) hue-rotate(-8deg)' },
   { id: 'retro', name: 'Retro Warm', css: 'sepia(0.28) contrast(1.1) brightness(0.99) saturate(1.08)' },
   { id: 'bw', name: 'Creamy B&W', css: 'grayscale(1) contrast(1.08) brightness(1.04)' },
+  { id: 'ice', name: 'Ice Blue', css: 'sepia(.19) hue-rotate(165deg) brightness(1.07) contrast(1.04)' },
+  { id: 'honey', name: 'Honey', css: 'sepia(.42) saturate(1.38) brightness(1.08)' },
+  { id: 'flash', name: 'Flash', css: 'contrast(1.27) brightness(1.13) saturate(.85)' },
+  { id: 'lavender', name: 'Lavender', css: 'sepia(.21) hue-rotate(235deg) brightness(1.08) contrast(.92)' },
+  { id: 'pop', name: 'Color Pop', css: 'saturate(1.64) contrast(1.12)' },
+  { id: 'faded', name: 'Faded Film', css: 'saturate(.67) contrast(.82) sepia(.18) brightness(1.04)' },
+  { id: 'cinema', name: 'Cinema', css: 'contrast(1.24) saturate(.78) brightness(.9) hue-rotate(9deg)' },
+  { id: 'noir', name: 'Noir', css: 'grayscale(1) contrast(1.5) brightness(.9)' },
 ];
 
 const FRAMES = [
@@ -403,6 +411,11 @@ function renderComposition(ctx, state, stickerImageMap, { includeSelection = tru
   const slots = getLayoutSlots(state.layoutId, state.frameId);
 
   ctx.clearRect(0, 0, W, H);
+  // Keep paper patterns and captions on the print, but let stickers cross its edge.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.clip();
 
   // 1. Frame Background
   if (template) background(ctx, state.frameId);
@@ -411,6 +424,12 @@ function renderComposition(ctx, state, stickerImageMap, { includeSelection = tru
   // 2. Photos inside frame slots
   slots.forEach((slot, idx) => {
     ctx.save();
+    if (slot.angle) {
+      const cx = slot.x + slot.w / 2, cy = slot.y + slot.h / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate(slot.angle * Math.PI / 180);
+      ctx.translate(-cx, -cy);
+    }
     const cornerR = template?.radius ?? (frame.id === 'film' ? 8 : 18);
     roundedRectPath(ctx, slot.x, slot.y, slot.w, slot.h, cornerR);
     ctx.clip();
@@ -482,6 +501,7 @@ function renderComposition(ctx, state, stickerImageMap, { includeSelection = tru
     ctx.restore();
   }
 
+  ctx.restore();
   // 5. Placed Stickers
   for (const st of state.placedStickers) {
     const img = stickerImageMap.get(st.src);

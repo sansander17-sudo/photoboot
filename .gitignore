@@ -1,3 +1,4 @@
 /src/*
 !/src/templates.js
 !/src/scrapbook.js
+!/src/collection.js

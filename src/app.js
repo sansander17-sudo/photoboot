@@ -73,6 +73,9 @@
     decorateView: document.getElementById('decorateView'),
     closeEditorBtn: document.getElementById('closeEditorBtn'),
     sidebar: document.querySelector('.studio-sidebar'),
+    toolsPopup: document.getElementById('toolsPopup'),
+    expandTools: document.getElementById('expandTools'),
+    collapseTools: document.getElementById('collapseTools'),
     studio: document.querySelector('.studio'),
     toolsToggle: document.getElementById('toolsToggle'),
     toolsDrawer: document.getElementById('cameraTools'),
@@ -109,10 +112,8 @@
     editorCanvasWrap: document.getElementById('editorCanvasWrap'),
     editorCanvas: document.getElementById('editorCanvas'),
     stickerQuickbar: document.getElementById('stickerQuickbar'),
-    backToCameraBtn: document.getElementById('backToCameraBtn'),
     undoBtn: document.getElementById('undoBtn'),
     clearStickersBtn: document.getElementById('clearStickersBtn'),
-    saveSnapshotBtn: document.getElementById('saveSnapshotBtn'),
     copyImageBtn: document.getElementById('copyImageBtn'),
     downloadBtn: document.getElementById('downloadBtn'),
 
@@ -232,15 +233,46 @@
     requestCanvasRender();
   }
 
-  function drawEditorCanvas() {
-    const layout = getPrintSize(state);
-    const canvas = els.editorCanvas;
-    if (canvas.width !== layout.width || canvas.height !== layout.height) {
-      canvas.width = layout.width;
-      canvas.height = layout.height;
+  // Sticker positions always use the original paper's coordinate system.
+  let editorMargin = { left: 0, top: 0 };
+
+  function stickerMargins(model, editing) {
+    const { width, height } = getPrintSize(model);
+    const space = editing ? Math.ceil(Math.min(width, height) * 0.16) : 0;
+    let left = space, right = space, top = space, bottom = space;
+    for (const st of model.placedStickers) {
+      const { drawW, drawH } = getStickerDimensions(st);
+      const angle = st.rotation * Math.PI / 180;
+      const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
+      const handles = editing ? 56 : 0;
+      const dx = (drawW * c + drawH * s) / 2 + handles;
+      const dy = (drawW * s + drawH * c) / 2 + handles;
+      left = Math.max(left, Math.ceil(dx - st.x));
+      right = Math.max(right, Math.ceil(st.x + dx - width));
+      top = Math.max(top, Math.ceil(dy - st.y));
+      bottom = Math.max(bottom, Math.ceil(st.y + dy - height));
     }
+    return { left, right, top, bottom };
+  }
+
+  function paintPrint(canvas, model, margin, includeSelection) {
+    const layout = getPrintSize(model);
+    const width = layout.width + margin.left + margin.right;
+    const height = layout.height + margin.top + margin.bottom;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const ctx = canvas.getContext('2d');
-    renderComposition(ctx, state, stickerImageMap, { includeSelection: true });
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    ctx.translate(margin.left, margin.top);
+    renderComposition(ctx, model, stickerImageMap, { includeSelection });
+    ctx.restore();
+  }
+
+  function drawEditorCanvas() {
+    // Keep the pointer mapping stable until the user releases a drag.
+    if (!dragInteraction) editorMargin = stickerMargins(state, true);
+    paintPrint(els.editorCanvas, state, editorMargin, true);
   }
 
   function syncViewfinder() {
@@ -690,6 +722,22 @@
   /* ---------------- Mode, Layout & Header ---------------- */
 
   function setupToolsDrawer() {
+    els.expandTools.addEventListener('click', () => {
+      els.toolsPopup.append(els.sidebar);
+      if (!els.panelFrames.hidden && !els.panelFrames.querySelector('details[open]:not([hidden])')) {
+        els.templateGrid.closest('details').open = true;
+      }
+      els.toolsPopup.showModal();
+      els.collapseTools.focus({ preventScroll: true });
+    });
+    els.collapseTools.addEventListener('click', closeToolsPopup);
+    els.toolsPopup.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeToolsPopup();
+    });
+    els.toolsPopup.addEventListener('click', (event) => {
+      if (event.target === els.toolsPopup) closeToolsPopup();
+    });
     document.querySelector('.camera-body').append(els.toolsDrawer);
 
     function setOpen(open) {
@@ -718,6 +766,14 @@
         els.toolsToggle.focus();
       }
     });
+  }
+
+  function closeToolsPopup() {
+    if (!els.toolsPopup.open) return;
+    els.toolsPopup.close();
+    const parent = els.decorateView.open ? els.decorateView : els.toolsDrawer;
+    parent.append(els.sidebar);
+    els.expandTools.focus({ preventScroll: true });
   }
 
   function openEditor() {
@@ -898,6 +954,7 @@
       btn.addEventListener('click', () => {
         state.autoMonochrome = false;
         state.filterId = filter.id;
+        closeToolsPopup();
         renderFilterPills();
         applyVideoFilterAndMirror();
         scheduleCanvasRender();
@@ -957,14 +1014,13 @@
     }
     if (id !== state.frameId) preview.placedStickers.unshift(...layersForFrame(id));
     const canvas = els.framePreviewCanvas;
-    canvas.width = size.width;
-    canvas.height = size.height;
-    renderComposition(canvas.getContext('2d'), preview, stickerImageMap, { includeSelection: false });
+    paintPrint(canvas, preview, stickerMargins(preview, false), false);
     els.framePreviewTitle.textContent = name;
     els.framePreview.showModal();
   }
 
   function addFrameOption(grid, button, id, name) {
+    button.addEventListener('click', closeToolsPopup);
     const option = document.createElement('div');
     option.className = 'frame-option';
     const zoom = document.createElement('button');
@@ -1211,6 +1267,7 @@
   }
 
   async function addStickerToCanvas(src, dropPos = null) {
+    closeToolsPopup();
     await ensureStickerLoaded(src);
 
     if (!els.decorateView.open) {
@@ -1238,6 +1295,7 @@
     };
 
     pushHistory();
+    anchorSticker(newSticker);
     state.placedStickers.push(newSticker);
     state.selectedStickerId = newSticker.id;
     sfx.pop();
@@ -1268,8 +1326,8 @@
     const canvas = els.editorCanvas;
     const rect = canvas.getBoundingClientRect();
     return {
-      x: ((clientX - rect.left) / rect.width) * canvas.width,
-      y: ((clientY - rect.top) / rect.height) * canvas.height,
+      x: ((clientX - rect.left) / rect.width) * canvas.width - editorMargin.left,
+      y: ((clientY - rect.top) / rect.height) * canvas.height - editorMargin.top,
     };
   }
 
@@ -1281,6 +1339,13 @@
       lx: dx * Math.cos(rad) - dy * Math.sin(rad),
       ly: dx * Math.sin(rad) + dy * Math.cos(rad),
     };
+  }
+
+  // Let the artwork hang off the paper while keeping its center reachable.
+  function anchorSticker(st) {
+    const { width, height } = getPrintSize(state);
+    st.x = Math.max(0, Math.min(width, st.x));
+    st.y = Math.max(0, Math.min(height, st.y));
   }
 
   function getStickerDimensions(st) {
@@ -1391,6 +1456,7 @@
       els.editorCanvas.style.cursor = 'grabbing';
       st.x = dragInteraction.origX + (pt.x - dragInteraction.startX);
       st.y = dragInteraction.origY + (pt.y - dragInteraction.startY);
+      anchorSticker(st);
     } else if (dragInteraction.mode === 'rotate') {
       const angleRad = Math.atan2(pt.y - st.y, pt.x - st.x);
       let deg = (angleRad * 180) / Math.PI + 90;
@@ -1416,6 +1482,7 @@
       els.undoBtn.disabled = state.history.length === 0;
     }
     dragInteraction = null;
+    scheduleCanvasRender();
     els.editorCanvas.style.cursor = 'default';
     if (els.editorCanvas.hasPointerCapture(e.pointerId)) {
       els.editorCanvas.releasePointerCapture(e.pointerId);
@@ -1442,6 +1509,7 @@
       }
     } else if (action === 'duplicate') {
       const copy = { ...st, id: uid('st'), x: st.x + 28, y: st.y + 28 };
+      anchorSticker(copy);
       state.placedStickers.push(copy);
       state.selectedStickerId = copy.id;
       syncStickerInspector();
@@ -1458,12 +1526,39 @@
   /* ---------------- Export & Session Gallery ---------------- */
 
   function renderCleanExportCanvas() {
-    const layout = getPrintSize(state);
     const out = document.createElement('canvas');
-    out.width = layout.width;
-    out.height = layout.height;
+    const margin = stickerMargins(state, false);
+    paintPrint(out, state, margin, false);
+    if (!Object.values(margin).some(Boolean)) return out;
+
+    // Rotated corners and transparent sticker borders can extend beyond the
+    // paper even when the artwork doesn't. Only retain visible overhang.
+    const { width, height } = getPrintSize(state);
     const ctx = out.getContext('2d');
-    renderComposition(ctx, state, stickerImageMap, { includeSelection: false });
+    let x0 = margin.left, y0 = margin.top, x1 = x0 + width, y1 = y0 + height;
+    function scan(x, y, w, h) {
+      if (!w || !h) return;
+      const { data } = ctx.getImageData(x, y, w, h);
+      for (let i = 0; i < w * h; i++) {
+        if (!data[i * 4 + 3]) continue;
+        const px = x + i % w, py = y + Math.floor(i / w);
+        x0 = Math.min(x0, px);
+        y0 = Math.min(y0, py);
+        x1 = Math.max(x1, px + 1);
+        y1 = Math.max(y1, py + 1);
+      }
+    }
+    scan(0, 0, out.width, margin.top);
+    scan(0, margin.top + height, out.width, margin.bottom);
+    scan(0, margin.top, margin.left, height);
+    scan(margin.left + width, margin.top, margin.right, height);
+    if (x0 || y0 || x1 !== out.width || y1 !== out.height) {
+      const trimmed = document.createElement('canvas');
+      trimmed.width = x1 - x0;
+      trimmed.height = y1 - y0;
+      trimmed.getContext('2d').drawImage(out, -x0, -y0);
+      return trimmed;
+    }
     return out;
   }
 
@@ -1821,7 +1916,6 @@
     // Ejected print sheet interactions
     els.dismissPrintBtn.addEventListener('click', dismissPrintSheet);
     els.printedPhoto.addEventListener('click', openEditor);
-    els.backToCameraBtn.addEventListener('click', closeEditor);
     els.undoBtn.addEventListener('click', undoStickers);
     els.clearStickersBtn.addEventListener('click', () => {
       if (state.placedStickers.length === 0) return;
@@ -1833,14 +1927,9 @@
       showToast('Cleared all stickers');
     });
 
-    els.saveSnapshotBtn.addEventListener('click', () => {
-      const url = saveCurrentToGallery();
-      triggerPrintAnimation(url);
-      showToast('Saved & printed to filmstrip! ♡');
-    });
     els.copyImageBtn.addEventListener('click', copyCompositionToClipboard);
     if (canSharePhotos) {
-      els.downloadBtn.textContent = isIOS ? '📤 Save to Photos' : '📤 Save or share';
+      els.downloadBtn.querySelector('span').textContent = isIOS ? 'Save to Photos' : 'Save or share';
       els.downloadBtn.title = isIOS ? 'Choose Save Image to add this photo to Photos' : 'Save or share this PNG';
     }
     els.downloadBtn.addEventListener('click', downloadComposition);
@@ -1942,7 +2031,7 @@
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (els.framePreview.open) return;
+      if (els.framePreview.open || els.toolsPopup.open) return;
       const activeTag = document.activeElement?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
 
@@ -1966,6 +2055,7 @@
         if (e.key === 'ArrowDown') st.y += step;
         if (e.key === 'ArrowLeft') st.x -= step;
         if (e.key === 'ArrowRight') st.x += step;
+        anchorSticker(st);
         scheduleCanvasRender();
       }
     });
