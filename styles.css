@@ -411,6 +411,10 @@ label {
 }
 
 .camera-assembly {
+  --hardware-shadow: inset 0 2px 2px #fff9, inset 0 -3px 4px #47280e33,
+    0 2px 0 #644932, 1px 5px 6px #21160955;
+  --cap-light: linear-gradient(165deg, #fff8, transparent 50%, #5a331623);
+  --grip: repeating-conic-gradient(#60422166 0deg, #fff9 2deg, transparent 5deg, #60422166 6deg);
   width: 100%;
   max-width: 780px;
   display: flex;
@@ -440,8 +444,9 @@ label {
   height: 30px;
   border-radius: 16px 16px 4px 4px;
   border: var(--border-ink);
-  background: linear-gradient(180deg, #ef866e 0%, var(--coral) 100%);
-  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(90deg, #86291055, #fff3 18%, transparent 47%, #81220e66),
+    linear-gradient(#ffb29b, var(--coral) 40%, var(--coral-deep));
+  box-shadow: var(--hardware-shadow);
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -449,7 +454,7 @@ label {
 }
 
 .top-shutter-btn:hover {
-  background: linear-gradient(180deg, #f4957f 0%, var(--coral) 100%);
+  filter: brightness(1.08);
 }
 
 .top-shutter-btn:active {
@@ -474,13 +479,9 @@ label {
   border-radius: 8px 8px 0 0;
   border: var(--border-ink);
   background:
-    repeating-linear-gradient(
-      90deg,
-      var(--cream-light) 0px,
-      var(--cream-light) 5px,
-      var(--cream-shade) 5px,
-      var(--cream-shade) 8px
-    );
+    linear-gradient(90deg, #402c1c80, transparent 24% 66%, #402c1c99),
+    repeating-linear-gradient(90deg, #99836b, #fffdf8 2px, #dfd2bc 4px, #786957 6px);
+  box-shadow: inset 0 3px 2px #fff9, inset 0 -4px 4px #3a231666;
 }
 
 .flash-window {
@@ -489,9 +490,9 @@ label {
   margin-bottom: -14px;
   border-radius: 14px;
   border: var(--border-ink);
-  background: var(--cream-light);
+  background: var(--cap-light), var(--cream-shell);
   padding: 5px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: var(--hardware-shadow);
 }
 
 .flash-glass {
@@ -500,14 +501,10 @@ label {
   border-radius: 8px;
   border: 1.5px solid var(--ink);
   background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.65) 0px,
-      rgba(255, 255, 255, 0.65) 4px,
-      rgba(155, 175, 185, 0.45) 4px,
-      rgba(155, 175, 185, 0.45) 8px
-    ),
-    linear-gradient(180deg, #b8c9d1, #e5eef2);
+    linear-gradient(115deg, transparent 18%, #fff9 19% 29%, transparent 30%),
+    repeating-linear-gradient(90deg, #52677766, #fffc 2px, transparent 5px),
+    linear-gradient(#627785, #dceafa 32%, white 46% 54%, #a5b5bd 76%, #edfaff);
+  box-shadow: inset 0 2px 5px #162c3d99;
 }
 
 .mini-top-button {
@@ -515,7 +512,8 @@ label {
   height: 14px;
   border-radius: 8px 8px 0 0;
   border: var(--border-ink);
-  background: var(--mustard);
+  background: var(--cap-light), var(--mustard);
+  box-shadow: var(--hardware-shadow);
 }
 
 /* Main Camera Body */
@@ -523,27 +521,40 @@ label {
   position: relative;
   width: 100%;
   border: var(--border-ink);
-  border-radius: 28px;
+  border-radius: 34px;
   background:
+    linear-gradient(90deg, #30200f42, #fff3 2.5%, transparent 7% 91%, #26190d33 99%, #26190d66),
+    radial-gradient(ellipse at 25% 0%, #fff5, transparent 65%),
     linear-gradient(
       180deg,
-      var(--cream-shell) 0%,
-      var(--cream-shell) 22%,
-      var(--mustard) 22%,
-      var(--mustard) 26.5%,
-      var(--sage) 26.5%,
-      var(--sage) 86%,
-      var(--sage-dark) 86%,
-      var(--sage-dark) 91%,
+      #fffdf5, var(--cream-shell) 17%, #d6c7ad 22%,
+      #ffda78 22%, var(--mustard) 23%, var(--mustard-deep) 26.5%,
+      #294e43 26.5%, var(--sage) 28%, var(--sage-dark) 90%,
+      #28493e 91%,
       var(--cream-shell) 91%,
-      var(--cream-shell) 100%
+      #c6b59a
     );
-  box-shadow: 0 8px 0 var(--ink), var(--shadow-soft);
+  box-shadow: inset 0 4px 3px #fffc, inset 0 -5px 6px #442c1844,
+    0 6px 0 #958269, 0 8px 0 var(--ink), 3px 18px 26px #38241038;
   padding: 22px 18px 22px;
   display: grid;
   grid-template-columns: 126px minmax(0, 1fr) 122px;
   gap: 14px;
   align-items: center;
+}
+
+.camera-body::before {
+  content: "";
+  position: absolute;
+  inset: 26.5% 0 9%;
+  background: radial-gradient(#142b2438 0.7px, transparent 1px) 0 0 / 3px 3px;
+  pointer-events: none;
+}
+
+.camera-left-panel,
+.camera-right-panel,
+.camera-lcd-bezel {
+  position: relative;
 }
 
 .strap-lug {
@@ -552,7 +563,8 @@ label {
   width: 18px;
   height: 44px;
   border: var(--border-ink);
-  background: var(--cream-shell);
+  background: linear-gradient(#93816d, #fffaf1 25%, #c4b49f 65%, #806c5b);
+  box-shadow: 1px 4px 5px #38241044;
   display: grid;
   place-items: center;
 }
@@ -590,8 +602,9 @@ label {
   height: 24px;
   border-radius: 50%;
   border: var(--border-thin);
-  background: var(--cream-light);
-  box-shadow: inset 0 0 0 4px var(--cream-shade);
+  background: radial-gradient(circle, #372e28 33%, transparent 38%),
+    linear-gradient(145deg, white, #998670);
+  box-shadow: var(--hardware-shadow);
 }
 
 .rotary-dial-wrap {
@@ -611,12 +624,13 @@ label {
 
 .rotary-dial {
   position: relative;
-  width: 108px;
-  height: 108px;
+  width: 120px;
+  height: 120px;
   border-radius: 50%;
   border: var(--border-ink);
-  background: var(--cream-light);
-  box-shadow: 0 3px 0 var(--ink), inset 0 0 0 5px var(--mustard-soft);
+  background: radial-gradient(circle closest-side, #dacdb6, #fffaf0 79%, #ebdec8 89%, #a18b69 90%, transparent 92%),
+    var(--grip), var(--mustard-soft);
+  box-shadow: var(--hardware-shadow);
 }
 
 .dial-pos {
@@ -664,14 +678,14 @@ label {
 
 .dial-center-cap {
   position: absolute;
-  inset: 27px;
+  inset: 38px;
   border-radius: 50%;
   border: var(--border-thin);
-  background: var(--cream-shell);
+  background: var(--cap-light), var(--cream-shell);
   cursor: pointer;
   display: grid;
   place-items: center;
-  box-shadow: 0 2px 0 var(--ink);
+  box-shadow: var(--hardware-shadow);
 }
 
 .dial-needle {
@@ -711,7 +725,7 @@ label {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  box-shadow: inset 0 2px 4px rgba(45, 36, 30, 0.22);
+  box-shadow: inset 1px 4px 6px #301c0e88, 0 1px 1px #fff6;
 }
 
 .rocker-switch.is-on {
@@ -724,8 +738,8 @@ label {
   height: 24px;
   border-radius: 50%;
   border: 2px solid var(--ink);
-  background: var(--cream-light);
-  box-shadow: 0 2px 0 var(--ink);
+  background: var(--cap-light), var(--cream-shell);
+  box-shadow: var(--hardware-shadow);
 }
 
 /* Mirror Hardware Knob */
@@ -741,12 +755,13 @@ label {
   cursor: pointer;
   display: grid;
   place-items: center;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: var(--hardware-shadow);
+  background-image: var(--cap-light);
   transition: transform 0.14s ease, background-color 0.14s ease;
 }
 
 .hardware-knob-btn.is-active {
-  background: var(--mustard);
+  background-color: var(--mustard);
 }
 
 .hardware-knob-btn:active {
@@ -758,11 +773,12 @@ label {
  * Center Camera LCD Screen
  * ========================================================================== */
 .camera-lcd-bezel {
-  background: var(--film-dark);
+  background: linear-gradient(155deg, #514b46, var(--film-dark) 43%, #292521);
   border: var(--border-ink);
   border-radius: 20px;
   padding: 10px 12px 12px;
-  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: inset 1px 2px 2px #fff5, inset 0 -3px 3px #100c0baa,
+    0 2px 0 #181512, 2px 6px 10px #1a120b66;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -852,6 +868,7 @@ label {
 }
 
 .viewfinder-shell {
+  box-shadow: 0 1px 1px #fff4, 0 -2px 3px #17130f;
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -1199,9 +1216,9 @@ label {
   height: 54px;
   border-radius: 14px;
   border: var(--border-ink);
-  background: var(--cream-light);
+  background: var(--cap-light), var(--cream-shell);
   padding: 7px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: var(--hardware-shadow);
 }
 
 .viewfinder-lens {
@@ -1209,7 +1226,12 @@ label {
   height: 100%;
   border-radius: 8px;
   border: 2px solid var(--ink);
-  background: radial-gradient(circle at 35% 35%, #8b9a9e, #36393c 65%, #1c1b1a 100%);
+  background:
+    radial-gradient(circle at 33% 29%, white 3%, transparent 9%),
+    linear-gradient(135deg, #e9ffff88, #b3daed44 38%, transparent 39%),
+    radial-gradient(circle at 64% 72%, #65949b, transparent 27%),
+    radial-gradient(circle, #090f17 28%, #324857 48%, #10191d 72%);
+  box-shadow: inset 1px 3px 4px #000b, 0 1px 1px white;
 }
 
 .filter-rotary-knob {
@@ -1217,18 +1239,19 @@ label {
   height: 72px;
   border-radius: 50%;
   border: var(--border-ink);
-  background: var(--cream-shell);
+  background: var(--grip), var(--cream-shell);
   padding: 8px;
   cursor: pointer;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: 0 0 0 2px #30231966, 0 0 9px 2px #20180e66;
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .filter-rotary-knob:hover {
-  background: var(--cream-light);
+  background-color: var(--cream-light);
 }
 
 .knob-inner {
+  box-shadow: inset 0 0 4px #76502a66;
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -1268,12 +1291,13 @@ label {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: var(--hardware-shadow);
+  background-image: var(--cap-light);
   transition: transform 0.1s ease, background-color 0.1s ease;
 }
 
 .hw-pill-btn:hover {
-  background: var(--mustard-soft);
+  background-color: var(--mustard-soft);
   transform: translateY(-1px);
 }
 
@@ -1283,13 +1307,13 @@ label {
 }
 
 .hw-pill-btn.hw-coral {
-  background: var(--coral);
+  background-color: var(--coral);
   color: var(--cream-light);
   text-shadow: 0 1px 0 var(--ink);
 }
 
 .hw-pill-btn.hw-coral:hover {
-  background: #eb7e65;
+  background-color: #eb7e65;
 }
 
 .hw-badge {
@@ -1308,11 +1332,13 @@ label {
   width: 82%;
   margin-top: -4px;
   padding: 10px 24px 14px;
-  background: var(--cream-shell);
+  background: linear-gradient(90deg, #674a3044, transparent 5% 94%, #674a3055),
+    linear-gradient(#96836b, var(--cream-shell) 18%, #fffaf0 60%, #dbcbb2);
   border: var(--border-ink);
   border-top: 0;
   border-radius: 0 0 22px 22px;
-  box-shadow: 0 6px 0 var(--ink);
+  box-shadow: inset 0 -4px 4px #543c2322, 0 4px 0 #99836b,
+    0 6px 0 var(--ink), 3px 16px 20px #38241038;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1328,6 +1354,7 @@ label {
 }
 
 .printer-slot-recess {
+  box-shadow: inset 0 3px 4px #492a0e88, 0 2px 1px #fffc;
   width: 72%;
   height: 18px;
   border-radius: 10px;
@@ -1969,7 +1996,7 @@ label {
 
 @media (max-width: 880px) {
   .studio {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .studio-sidebar {
@@ -1978,8 +2005,13 @@ label {
   }
 
   .camera-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 16px;
+  }
+
+  .rocker-labels {
+    color: var(--ink);
+    text-shadow: none;
   }
 
   .camera-left-panel,
@@ -2002,6 +2034,47 @@ label {
 @media (max-width: 600px) {
   .topbar {
     padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+
+  .studio {
+    padding-inline: 12px;
+  }
+
+  .camera-top-deck {
+    padding-inline: 8px;
+  }
+
+  .deck-left-controls {
+    width: 48%;
+    gap: 6px;
+  }
+
+  .flash-window {
+    width: 32%;
+  }
+
+  .mini-top-button {
+    width: 32px;
+  }
+
+  .camera-left-panel,
+  .hardware-btn-stack {
+    gap: 6px;
+  }
+
+  .hardware-btn-stack {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .hw-pill-btn {
+    width: auto;
   }
 
   .filmstrip-column {
