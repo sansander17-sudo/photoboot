@@ -1331,7 +1331,12 @@ label {
   position: relative;
   width: 82%;
   margin-top: -4px;
-  padding: 10px 24px 14px;
+  z-index: 4;
+  --printer-lip: 19px;
+}
+
+.printer-housing {
+  padding: 10px 24px var(--printer-lip);
   background: linear-gradient(90deg, #674a3044, transparent 5% 94%, #674a3055),
     linear-gradient(#96836b, var(--cream-shell) 18%, #fffaf0 60%, #dbcbb2);
   border: var(--border-ink);
@@ -1342,7 +1347,6 @@ label {
   display: flex;
   flex-direction: column;
   align-items: center;
-  z-index: 4;
 }
 
 .printer-label {
@@ -1374,11 +1378,16 @@ label {
 
 .printer-eject-viewport {
   position: relative;
-  width: 68%;
+  width: calc((100% - 52px) * 0.72);
   overflow: hidden;
-  margin-top: -5px;
-  padding: 0 8px 10px;
+  /* Align the paper with the slot while reserving space below the camera. */
+  margin: calc(-7px - var(--printer-lip)) auto 0;
+  padding: 0 14px 16px;
   pointer-events: none;
+}
+
+.printer-eject-viewport:has(.printed-paper-sheet[hidden]) {
+  display: none;
 }
 
 .printed-paper-sheet {
@@ -2100,8 +2109,12 @@ label {
     width: 94%;
   }
 
-  .printer-eject-viewport {
+  .printer-slot-recess {
     width: 88%;
+  }
+
+  .printer-eject-viewport {
+    width: calc((100% - 52px) * 0.88);
   }
 }
 
