@@ -1,6 +1,7 @@
 (() => {
   const {
     BUILTIN_STICKERS,
+    ticketSrc,
     STICKER_CATEGORIES,
     loadStickerImage,
     processUploadedStickerFile,
@@ -10,6 +11,7 @@
     LAYOUTS,
     PHOTO_FILTERS,
     getLayoutSlots,
+    getPrintSize,
     renderComposition,
   } = window.SugarSnap.frames;
   const {
@@ -19,12 +21,17 @@
   } = window.SugarSnap.storage;
   const { sfx } = window.SugarSnap;
 
+  const { templates } = window.SugarSnap.templates;
   const state = {
+    templateText: Object.fromEntries(Object.entries(templates).map(([id, template]) =>
+      [id, Object.fromEntries(template.fields.map(([key, , value]) => [key, value]))])),
+    sparePhotos: [],
     layoutId: 'single',
     frameId: 'strawberry',
     frameColor: '',
     filterId: 'none',
-    caption: 'SugarSnap ♡',
+    autoMonochrome: false,
+    caption: 'sansnap ♡',
     showDate: true,
     timerSeconds: 3,
     facingMode: 'user',
@@ -34,15 +41,17 @@
     photos: [null], // Array<{ src: string, img: HTMLImageElement } | null>
     placedStickers: [], // Array<{ id, src, x, y, baseSize, scale, rotation, flipX }>
     selectedStickerId: null,
+    templateLayers: {},
     customStickers: [],
     stickerCategory: 'all',
     history: [],
     gallery: [],
-    isCountingDown: false,
+    retake: false,
   };
 
   const stickerImageMap = new Map();
   let mediaStream = null;
+  let captureSession = null;
   let cameraStarting = false;
   let dragInteraction = null;
   let rafPending = false;
@@ -52,17 +61,14 @@
   // DOM Elements
   const els = {
     layoutBtns: document.querySelectorAll('[data-layout]'),
-    dialLayoutBtns: document.querySelectorAll('[data-dial-layout]'),
-    cycleLayoutDialBtn: document.getElementById('cycleLayoutDialBtn'),
-    layoutDialNeedle: document.getElementById('layoutDialNeedle'),
 
     soundToggleBtn: document.getElementById('soundToggleBtn'),
     soundIcon: document.getElementById('soundIcon'),
     cameraSoundSwitch: document.getElementById('cameraSoundSwitch'),
-    modeSwitchBtn: document.getElementById('modeSwitchBtn'),
 
     stageStatusText: document.getElementById('stageStatusText'),
     slotThumbs: document.getElementById('slotThumbs'),
+    newPhotosBtn: document.getElementById('newPhotosBtn'),
 
     decorateView: document.getElementById('decorateView'),
     closeEditorBtn: document.getElementById('closeEditorBtn'),
@@ -89,7 +95,8 @@
     switchCameraBtn: document.getElementById('switchCameraBtn'),
     switchCameraLabel: document.getElementById('switchCameraLabel'),
     shutterBtn: document.getElementById('shutterBtn'),
-    lcdQuickSnapBtn: document.getElementById('lcdQuickSnapBtn'),
+    stopCaptureBtn: document.getElementById('stopCaptureBtn'),
+    captureBtn: document.getElementById('captureBtn'),
     photoUploadInput: document.getElementById('photoUploadInput'),
     filterDialBtn: document.getElementById('filterDialBtn'),
 
@@ -121,7 +128,13 @@
     panelStickers: document.getElementById('panelStickers'),
 
     filterPills: document.getElementById('filterPills'),
+    templateGrid: document.getElementById('templateGrid'),
+    templateFields: document.getElementById('templateFields'),
+    frameDetails: document.getElementById('frameDetails'),
     frameGrid: document.getElementById('frameGrid'),
+    framePreview: document.getElementById('framePreview'),
+    framePreviewTitle: document.getElementById('framePreviewTitle'),
+    framePreviewCanvas: document.getElementById('framePreviewCanvas'),
     frameCaptionInput: document.getElementById('frameCaptionInput'),
     frameColorSwatches: document.getElementById('frameColorSwatches'),
     customFrameColor: document.getElementById('customFrameColor'),
@@ -131,6 +144,8 @@
     stickerUploadInput: document.getElementById('stickerUploadInput'),
     removeWhiteBgCheckbox: document.getElementById('removeWhiteBgCheckbox'),
     stickerInspector: document.getElementById('stickerInspector'),
+    ticketTextField: document.getElementById('ticketTextField'),
+    ticketText: document.getElementById('ticketText'),
     deselectStickerBtn: document.getElementById('deselectStickerBtn'),
     stickerScaleSlider: document.getElementById('stickerScaleSlider'),
     stickerScaleVal: document.getElementById('stickerScaleVal'),
@@ -158,6 +173,26 @@
 
   function cloneStickers(list) {
     return list.map((s) => ({ ...s }));
+  }
+
+  function templateStickers(frameId) {
+    const positions = templates[frameId]?.stickers || [];
+    return positions.map(([key, x, y, baseSize, rotation = 0]) => {
+      const { src } = BUILTIN_STICKERS.find((item) => item.id === key);
+      return {
+        id: uid('st'), src, x, y, baseSize, scale: 1, rotation, flipX: false,
+        templateId: frameId,
+        ...ticketMessage(src),
+      };
+    });
+  }
+
+  function ticketMessage(src) {
+    return src === ticketSrc ? { text: 'good things are coming' } : {};
+  }
+
+  function layersForFrame(frameId) {
+    return state.templateLayers[frameId] ?? templateStickers(frameId);
   }
 
   function pushHistory() {
@@ -198,7 +233,7 @@
   }
 
   function drawEditorCanvas() {
-    const layout = LAYOUTS[state.layoutId] || LAYOUTS.single;
+    const layout = getPrintSize(state);
     const canvas = els.editorCanvas;
     if (canvas.width !== layout.width || canvas.height !== layout.height) {
       canvas.width = layout.width;
@@ -209,7 +244,7 @@
   }
 
   function syncViewfinder() {
-    const [slot] = getLayoutSlots(state.layoutId);
+    const [slot] = getLayoutSlots(state.layoutId, state.frameId);
     els.viewfinderShell.style.aspectRatio = `${slot.w} / ${slot.h}`;
   }
 
@@ -243,11 +278,12 @@
 
   /* ---------------- Camera & Photo Loading ---------------- */
 
-  function isMobileCameraDevice() {
-    // iPadOS can identify itself as a Mac when requesting desktop sites.
-    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  }
+  // iPadOS can identify itself as a Mac when requesting desktop sites.
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isMobileDevice = isIOS || /Android/i.test(navigator.userAgent);
+  const canSharePhotos = isMobileDevice && typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function' && typeof File !== 'undefined';
 
   async function requestCamera(facingMode) {
     return navigator.mediaDevices.getUserMedia({
@@ -257,7 +293,7 @@
   }
 
   async function startCamera(target = state.facingMode) {
-    if (cameraStarting || state.isCountingDown) return;
+    if (cameraStarting || captureSession) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showCameraFallback(
         'Live camera needs HTTPS or localhost',
@@ -365,35 +401,96 @@
     els.flashOverlay.classList.add('is-flashing');
   }
 
-  async function captureFromCamera() {
-    if (state.isCountingDown) return;
+  function setCaptureControls(busy) {
+    els.shutterBtn.disabled = busy;
+    els.captureBtn.disabled = busy;
+    els.stopCaptureBtn.hidden = !busy;
+    els.switchCameraBtn.disabled = busy || !mediaStream;
+    els.timerBtn.disabled = busy;
+    els.photoUploadInput.disabled = busy;
+    els.galleryToggleBtn.disabled = busy;
+    els.sidebar.inert = busy;
+    els.slotThumbs.inert = busy;
+  }
 
+  async function countdown(seconds, signal) {
+    els.countdownOverlay.hidden = seconds === 0;
+    for (let sec = seconds; sec > 0 && !signal.aborted; sec--) {
+      els.countdownNumber.textContent = String(sec);
+      els.countdownNumber.style.animation = 'none';
+      void els.countdownNumber.offsetWidth;
+      els.countdownNumber.style.animation = '';
+      sfx.beep(sec);
+      await new Promise(resolve => {
+        const timer = setTimeout(done, 1000);
+        function done() {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', done);
+          resolve();
+        }
+        signal.addEventListener('abort', done, { once: true });
+      });
+    }
+    els.countdownOverlay.hidden = true;
+  }
+
+  async function captureFromCamera() {
+    if (captureSession || cameraStarting) return;
     if (!mediaStream || els.cameraVideo.readyState < 2) {
       showToast('Camera is not ready yet. Try Upload instead.');
       return;
     }
 
-    if (state.timerSeconds > 0) {
-      state.isCountingDown = true;
-      els.shutterBtn.disabled = true;
-      els.switchCameraBtn.disabled = true;
-      els.countdownOverlay.hidden = false;
-
-      for (let sec = state.timerSeconds; sec >= 1; sec--) {
-        els.countdownNumber.textContent = String(sec);
-        els.countdownNumber.style.animation = 'none';
-        void els.countdownNumber.offsetWidth;
-        els.countdownNumber.style.animation = '';
-        sfx.beep(sec);
-        await new Promise((r) => setTimeout(r, 900));
-      }
-
-      els.countdownOverlay.hidden = true;
-      els.shutterBtn.disabled = false;
-      els.switchCameraBtn.disabled = false;
-      state.isCountingDown = false;
+    const slots = state.photos.map((_, i) => i);
+    const empty = slots.filter(i => !state.photos[i]);
+    const fresh = !state.retake && !empty.length;
+    const queue = state.retake ? [state.activeSlot] : fresh ? slots : empty;
+    if (!fresh && queue.includes(state.activeSlot)) {
+      queue.unshift(...queue.splice(queue.indexOf(state.activeSlot), 1));
     }
 
+    captureSession = new AbortController();
+    const { signal } = captureSession;
+    setCaptureControls(true);
+    try {
+      for (const [index, slot] of queue.entries()) {
+        state.activeSlot = slot;
+        updateStageHeader();
+        // Even with the initial timer off, allow time to change poses.
+        await countdown(state.timerSeconds || (index ? 2 : 0), signal);
+        if (signal.aborted) return;
+        if (!mediaStream.active || els.cameraVideo.readyState < 2) {
+          showToast('Camera paused. Reconnect and tap the shutter to continue.');
+          return;
+        }
+        const shot = await captureFrame();
+        if (signal.aborted) return;
+        // Keep the last strip intact until the first replacement shot succeeds.
+        if (fresh && index === 0) {
+          state.photos.fill(null);
+          if (!els.printedPaperSheet.hidden) dismissPrintSheet();
+        }
+        state.photos[slot] = shot;
+        state.retake = false;
+      }
+      if (state.photos.every(Boolean)) {
+        triggerPrintAnimation(saveCurrentToGallery());
+        showToast('Tap the print to preview and edit ♡');
+      }
+    } catch (error) {
+      console.error('Photo capture failed', error);
+      showToast('Capture interrupted. Your completed shots are still here.');
+    } finally {
+      if (signal.aborted) showToast('Stopped. Tap the shutter to continue.');
+      if (!state.retake) state.activeSlot = Math.max(0, state.photos.indexOf(null));
+      captureSession = null;
+      els.countdownOverlay.hidden = true;
+      setCaptureControls(false);
+      updateStageHeader();
+    }
+  }
+
+  async function captureFrame() {
     const video = els.cameraVideo;
     const vw = video.videoWidth || 1280;
     const vh = video.videoHeight || 960;
@@ -413,29 +510,13 @@
 
     const src = cap.toDataURL('image/png');
     const img = await loadImageElement(src);
-    setPhotoInSlot(state.activeSlot, { src, img });
-  }
-
-  async function setPhotoInSlot(slotIndex, photoObj) {
-    state.photos[slotIndex] = photoObj;
-    const total = LAYOUTS[state.layoutId].count;
-    const nextEmpty = state.photos.findIndex((p) => !p);
-
-    if (nextEmpty !== -1) {
-      state.activeSlot = nextEmpty;
-      updateStageHeader();
-      showToast(`Shot ${slotIndex + 1} captured! Ready for shot ${nextEmpty + 1} ♡`);
-    } else {
-      state.activeSlot = Math.min(slotIndex, total - 1);
-      updateStageHeader();
-      const printedUrl = saveCurrentToGallery();
-      triggerPrintAnimation(printedUrl);
-      showToast('Tap the print to preview and edit ♡');
-    }
-    scheduleCanvasRender();
+    return { src, img };
   }
 
   async function handlePhotoFiles(files) {
+    if (captureSession) return;
+    const photos = state.photos;
+    state.retake = false;
     const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
     if (imageFiles.length === 0) return;
 
@@ -451,6 +532,7 @@
         reader.readAsDataURL(file);
       });
       const img = await loadImageElement(src);
+      if (photos !== state.photos) return;
       state.photos[slot] = { src, img };
       slot++;
     }
@@ -471,6 +553,9 @@
   }
 
   async function fillDemoPhotos() {
+    if (captureSession) return;
+    const photos = state.photos;
+    state.retake = false;
     const total = LAYOUTS[state.layoutId].count;
     const palettes = [
       { bg1: '#FFE2EF', bg2: '#FFF5CC', hair: '#4B324E', shirt: '#E36F55', pose: 'wink' },
@@ -589,6 +674,7 @@
 
       const src = c.toDataURL('image/png');
       const img = await loadImageElement(src);
+      if (photos !== state.photos) return;
       state.photos[i] = { src, img };
     }
 
@@ -635,12 +721,13 @@
   }
 
   function openEditor() {
-    if (els.decorateView.open || state.isCountingDown) return;
+    if (els.decorateView.open || captureSession) return;
     // Keep the same controls and event listeners available inside the modal.
     els.decorateView.append(els.sidebar, els.toastRegion);
     drawEditorCanvas();
     els.decorateView.showModal();
     els.decorateView.scrollTop = 0;
+    if (templates[state.frameId]) els.panelFrames.scrollTop = 0;
   }
 
   function closeEditor() {
@@ -658,50 +745,94 @@
     els.printedPreviewImg.src = renderCleanExportCanvas().toDataURL('image/png');
   }
 
-  function syncLayoutDialVisuals(layoutId) {
-    const angles = {
-      single: 0,
-      strip4: 90,
-      grid4: 180,
-      duo: 270,
-    };
-    if (els.layoutDialNeedle) {
-      els.layoutDialNeedle.style.transform = `rotate(${angles[layoutId] ?? 0}deg)`;
+  function setLayout(layoutId, frameId = state.frameId) {
+    if (!LAYOUTS[layoutId] || (state.layoutId === layoutId && state.frameId === frameId)) return;
+    if (captureSession) return;
+    state.retake = false;
+    const previousSize = getPrintSize(state);
+    const template = templates[frameId];
+    if (template && template.layoutId !== layoutId) frameId = 'strawberry';
+    const changeLayers = state.frameId !== frameId &&
+      (templates[state.frameId]?.stickers || templates[frameId]?.stickers);
+    if (changeLayers) {
+      // Preserve edits (including deleted decorations) while trying another frame.
+      if (templates[state.frameId]?.stickers) {
+        state.templateLayers[state.frameId] = state.placedStickers.filter(st => st.templateId);
+      }
+      state.placedStickers = state.placedStickers.filter(st => !st.templateId);
+      state.selectedStickerId = null;
+      state.history = [];
+      els.undoBtn.disabled = true;
+      syncStickerInspector();
     }
-    els.dialLayoutBtns.forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.dialLayout === layoutId);
-    });
-  }
-
-  function setLayout(layoutId) {
-    if (!LAYOUTS[layoutId] || state.layoutId === layoutId) return;
-    const prevPhotos = state.photos.filter(Boolean);
     const count = LAYOUTS[layoutId].count;
-    if (!els.printedPaperSheet.hidden) dismissPrintSheet();
+    if (state.photos.length !== count) {
+      const photos = [...state.photos.filter(Boolean), ...state.sparePhotos];
+      state.photos = Array.from({ length: count }, (_, i) => photos[i] || null);
+      state.sparePhotos = photos.slice(count);
+      state.activeSlot = Math.max(0, state.photos.findIndex((p) => !p));
+      if (!els.printedPaperSheet.hidden && state.photos.includes(null)) dismissPrintSheet();
+    }
+    if (state.autoMonochrome || (frameId === 'vows' && state.filterId === 'none')) {
+      state.autoMonochrome = frameId === 'vows';
+      state.filterId = state.autoMonochrome ? 'bw' : 'none';
+      renderFilterPills();
+      applyVideoFilterAndMirror();
+    }
     state.layoutId = layoutId;
-    state.photos = Array.from({ length: count }, (_, i) => prevPhotos[i] || null);
-    state.activeSlot = Math.max(0, state.photos.findIndex((p) => !p));
-
+    state.frameId = frameId;
+    const size = getPrintSize(state);
+    if (previousSize !== size) {
+      const sx = size.width / previousSize.width;
+      const sy = size.height / previousSize.height;
+      for (const stickers of [state.placedStickers, ...state.history]) {
+        for (const sticker of stickers) {
+          sticker.x *= sx;
+          sticker.y *= sy;
+          sticker.baseSize *= sx;
+        }
+      }
+    }
+    if (changeLayers) state.placedStickers.unshift(...layersForFrame(frameId));
+    renderFrameGrid();
     els.layoutBtns.forEach((btn) => {
       const active = btn.dataset.layout === layoutId;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
 
-    syncLayoutDialVisuals(layoutId);
     syncViewfinder();
     sfx.pop();
     updateStageHeader();
     scheduleCanvasRender();
   }
 
+  function startNewPhotos() {
+    if (captureSession) return;
+    state.photos = Array(LAYOUTS[state.layoutId].count).fill(null);
+    state.sparePhotos = [];
+    state.activeSlot = 0;
+    state.retake = false;
+    clearTimeout(printRefreshTimer);
+    els.printedPaperSheet.hidden = true;
+    els.printedPaperSheet.classList.remove('is-ejected');
+    els.printedPreviewImg.removeAttribute('src');
+    updateStageHeader();
+    sfx.pop();
+  }
+
   function updateStageHeader() {
     const total = LAYOUTS[state.layoutId].count;
     const filled = state.photos.filter(Boolean).length;
+    els.newPhotosBtn.disabled = !!captureSession || !filled;
 
-    els.stageStatusText.textContent = total === 1
-      ? 'Ready to snap!'
-      : `Slot ${state.activeSlot + 1} of ${total} (${filled} filled)`;
+    if (captureSession || state.retake) {
+      els.stageStatusText.textContent = (state.retake ? 'Retake ' : 'Shot ') + (state.activeSlot + 1) + ' of ' + total;
+    } else {
+      els.stageStatusText.textContent = total === 1 || filled === total
+        ? 'Ready to snap!'
+        : `Slot ${state.activeSlot + 1} of ${total} (${filled} filled)`;
+    }
 
     els.slotThumbs.innerHTML = '';
     for (let i = 0; i < total; i++) {
@@ -727,7 +858,9 @@
       btn.appendChild(badge);
 
       btn.addEventListener('click', () => {
+        if (captureSession) return;
         state.activeSlot = i;
+        state.retake = Boolean(state.photos[i]);
         updateStageHeader();
       });
 
@@ -763,6 +896,7 @@
       btn.className = `mini-pill${state.filterId === filter.id ? ' is-active' : ''}`;
       btn.textContent = filter.name;
       btn.addEventListener('click', () => {
+        state.autoMonochrome = false;
         state.filterId = filter.id;
         renderFilterPills();
         applyVideoFilterAndMirror();
@@ -772,7 +906,146 @@
     });
   }
 
+  function createSamplePhoto() {
+    const sample = document.createElement('canvas');
+    sample.width = 320;
+    sample.height = 320;
+    const art = sample.getContext('2d');
+    const sky = art.createLinearGradient(0, 0, 0, 320);
+    sky.addColorStop(0, '#91c9ed');
+    sky.addColorStop(1, '#fafaff');
+    art.fillStyle = sky;
+    art.fillRect(0, 0, 320, 320);
+    art.fillStyle = '#fff';
+    for (const [x,y,r] of [[94,110,20],[122,97,32],[152,110,20]]) {
+      art.beginPath();
+      art.arc(x,y,r,0,Math.PI*2);
+      art.fill();
+    }
+    for (const [x,y,color] of [[55,286,'#aacb72'],[258,306,'#6d9e64']]) {
+      art.fillStyle = color;
+      art.beginPath();
+      art.ellipse(x,y,210,104,0,0,Math.PI*2);
+      art.fill();
+    }
+
+    return sample;
+  }
+
+  const samplePhoto = createSamplePhoto();
+
+  function previewFrame(id, name) {
+    const layoutId = templates[id]?.layoutId || state.layoutId;
+    const count = LAYOUTS[layoutId].count;
+    const photos = count === state.photos.length
+      ? state.photos
+      : [...state.photos.filter(Boolean), ...state.sparePhotos];
+    const preview = {
+      ...state, frameId: id, layoutId,
+      photos: Array.from({ length: count }, (_, i) => photos[i] || { img: samplePhoto }),
+      placedStickers: cloneStickers(state.placedStickers.filter(st => !st.templateId || id === state.frameId)),
+    };
+    if (state.autoMonochrome || state.filterId === 'none') {
+      preview.filterId = id === 'vows' ? 'bw' : 'none';
+    }
+    const current = getPrintSize(state);
+    const size = getPrintSize(preview);
+    for (const sticker of preview.placedStickers) {
+      sticker.x *= size.width / current.width;
+      sticker.y *= size.height / current.height;
+      sticker.baseSize *= size.width / current.width;
+    }
+    if (id !== state.frameId) preview.placedStickers.unshift(...layersForFrame(id));
+    const canvas = els.framePreviewCanvas;
+    canvas.width = size.width;
+    canvas.height = size.height;
+    renderComposition(canvas.getContext('2d'), preview, stickerImageMap, { includeSelection: false });
+    els.framePreviewTitle.textContent = name;
+    els.framePreview.showModal();
+  }
+
+  function addFrameOption(grid, button, id, name) {
+    const option = document.createElement('div');
+    option.className = 'frame-option';
+    const zoom = document.createElement('button');
+    zoom.type = 'button';
+    zoom.className = 'frame-zoom';
+    zoom.title = 'Preview ' + name;
+    zoom.setAttribute('aria-label', zoom.title);
+    zoom.setAttribute('aria-haspopup', 'dialog');
+    zoom.innerHTML = `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="6"/><path d="M12.5 12.5 18 18M5.5 8h5M8 5.5v5"/>
+    </svg>`;
+    zoom.addEventListener('click', () => previewFrame(id, name));
+    option.append(button, zoom);
+    grid.append(option);
+  }
+
+  function buildTemplateCards() {
+    for (const [id, template] of Object.entries(templates)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'frame-card template-card';
+      btn.dataset.template = id;
+      btn.innerHTML = `<div class="template-sample"><canvas aria-hidden="true"></canvas></div>
+        <span class="frame-card-name">${template.name}</span>
+        <span class="section-sub">${LAYOUTS[template.layoutId].label}</span>`;
+      const canvas = btn.querySelector('canvas');
+      canvas.height = 320;
+      canvas.width = Math.round(320 * template.width / template.height);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(canvas.width / template.width, canvas.height / template.height);
+      renderComposition(ctx, {
+        ...state, frameId: id, layoutId: template.layoutId, placedStickers: templateStickers(id),
+        photos: template.slots.map(() => ({ img: samplePhoto })),
+        filterId: id === 'vows' ? 'bw' : 'none',
+      }, stickerImageMap);
+      btn.addEventListener('click', () => {
+        setLayout(template.layoutId, id);
+        els.panelFrames.scrollTop = 0;
+      });
+      addFrameOption(els.templateGrid, btn, id, template.name);
+    }
+  }
+
+  function renderTemplateFields() {
+    const template = templates[state.frameId];
+    els.templateGrid.querySelectorAll('[data-template]').forEach((btn) => {
+      const active = btn.dataset.template === state.frameId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    els.frameDetails.hidden = !!template;
+    els.templateFields.hidden = !template;
+    els.templateFields.replaceChildren();
+    if (!template) return;
+    const heading = document.createElement('strong');
+    heading.className = 'field-label';
+    heading.textContent = !template.fields.length
+      ? 'Tap a sticker on the print in the editor to move or change it.'
+      : template.name + ' · Edit text';
+    els.templateFields.append(heading);
+    const values = state.templateText[state.frameId];
+    for (const [key, name] of template.fields) {
+      const label = document.createElement('label');
+      label.className = 'field-label';
+      label.textContent = name;
+      const input = document.createElement('input');
+      input.className = 'text-input';
+      input.type = 'text';
+      input.maxLength = 48;
+      input.value = values[key];
+      input.addEventListener('input', () => {
+        values[key] = input.value;
+        scheduleCanvasRender();
+      });
+      label.append(input);
+      els.templateFields.append(label);
+    }
+  }
+
   function renderFrameGrid() {
+    renderTemplateFields();
     els.frameGrid.innerHTML = '';
     FRAMES.forEach((frame) => {
       const btn = document.createElement('button');
@@ -783,12 +1056,9 @@
         <span class="frame-card-name">${frame.name}</span>
       `;
       btn.addEventListener('click', () => {
-        state.frameId = frame.id;
-        renderFrameGrid();
-        scheduleCanvasRender();
-        sfx.pop();
+        setLayout(state.layoutId, frame.id);
       });
-      els.frameGrid.appendChild(btn);
+      addFrameOption(els.frameGrid, btn, frame.id, frame.name);
     });
   }
 
@@ -814,7 +1084,8 @@
     const custom = state.customStickers.map((s) => ({ ...s, category: 'custom', isCustom: true }));
     const all = [...custom, ...BUILTIN_STICKERS];
     if (state.stickerCategory === 'all') return all;
-    return all.filter((s) => s.category === state.stickerCategory);
+    return all.filter((s) => s.category === state.stickerCategory ||
+      (state.stickerCategory === 'scraps' && s.src === ticketSrc));
   }
 
   function renderStickerGrid() {
@@ -947,7 +1218,7 @@
       showToast('Sticker added! Snap or upload photos anytime ♡');
     }
 
-    const layout = LAYOUTS[state.layoutId] || LAYOUTS.single;
+    const layout = getPrintSize(state);
     const count = state.placedStickers.length;
     const angle = count * 2.15;
     const radius = count === 0 ? 0 : Math.min(layout.width, layout.height) * 0.2;
@@ -957,6 +1228,7 @@
     const newSticker = {
       id: uid('st'),
       src,
+      ...ticketMessage(src),
       x: dropPos ? dropPos.x : layout.width / 2 + offsetX,
       y: dropPos ? dropPos.y : layout.height / 2 + offsetY,
       baseSize: Math.round(Math.min(layout.width, layout.height) * 0.22),
@@ -982,6 +1254,8 @@
     const hasSelection = Boolean(st);
     els.stickerInspector.hidden = !hasSelection;
     els.stickerQuickbar.hidden = !hasSelection;
+    els.ticketTextField.hidden = st?.text === undefined;
+    els.ticketText.value = st?.text ?? '';
     if (!st) return;
 
     els.stickerScaleSlider.value = String(st.scale);
@@ -1067,7 +1341,9 @@
 
     const st = hit.sticker;
     state.selectedStickerId = st.id;
+    switchSidebarTab('stickers');
     syncStickerInspector();
+    els.panelStickers.scrollTop = els.stickerInspector.offsetTop - els.panelStickers.offsetTop;
 
     const snapshotBefore = cloneStickers(state.placedStickers);
     const { drawW, drawH } = getStickerDimensions(st);
@@ -1182,7 +1458,7 @@
   /* ---------------- Export & Session Gallery ---------------- */
 
   function renderCleanExportCanvas() {
-    const layout = LAYOUTS[state.layoutId] || LAYOUTS.single;
+    const layout = getPrintSize(state);
     const out = document.createElement('canvas');
     out.width = layout.width;
     out.height = layout.height;
@@ -1201,7 +1477,9 @@
       frameId: state.frameId,
       frameColor: state.frameColor,
       filterId: state.filterId,
+      autoMonochrome: state.autoMonochrome,
       caption: state.caption,
+      templateText: structuredClone(state.templateText),
       showDate: state.showDate,
       photos: [...state.photos],
       placedStickers: cloneStickers(state.placedStickers),
@@ -1239,20 +1517,28 @@
       dl.type = 'button';
       dl.className = 'gallery-dl';
       dl.textContent = '⬇';
-      dl.title = 'Save or share this snap';
+      dl.title = els.downloadBtn.title;
+      dl.setAttribute('aria-label', els.downloadBtn.textContent.trim());
       dl.addEventListener('click', async (e) => {
         e.stopPropagation();
-        await saveOrShareImage(snap.dataUrl, `sugarsnap-${snap.id}.png`);
+        await saveOrShareImage(snap.dataUrl, `sansnap-${snap.id}.png`);
       });
       card.appendChild(dl);
 
       const restore = () => {
+        state.retake = false;
         state.layoutId = snap.layoutId;
         state.activeSlot = 0;
         state.frameId = snap.frameId;
         state.frameColor = snap.frameColor;
         state.filterId = snap.filterId;
+        state.autoMonochrome = snap.autoMonochrome;
         state.caption = snap.caption;
+        state.templateText = structuredClone(snap.templateText);
+        state.templateLayers = {};
+        state.sparePhotos = [];
+        state.history = [];
+        els.undoBtn.disabled = true;
         state.showDate = snap.showDate;
         state.photos = [...snap.photos];
         state.placedStickers = cloneStickers(snap.placedStickers);
@@ -1265,7 +1551,6 @@
           b.classList.toggle('is-active', act);
           b.setAttribute('aria-pressed', String(act));
         });
-        syncLayoutDialVisuals(state.layoutId);
         renderFilterPills();
         renderFrameGrid();
         syncStickerInspector();
@@ -1278,6 +1563,7 @@
 
       card.addEventListener('click', restore);
       card.addEventListener('keydown', (e) => {
+        if (e.target !== card) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           restore();
@@ -1300,12 +1586,14 @@
   }
 
   function triggerDownload(dataUrl, filename) {
+    const url = URL.createObjectURL(createPngFile(dataUrl, filename));
     const link = document.createElement('a');
-    link.href = dataUrl;
+    link.href = url;
     link.download = filename;
-    document.body.appendChild(link);
+    (document.querySelector('dialog[open]') || document.body).appendChild(link);
     link.click();
     link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   function createPngFile(dataUrl, filename) {
@@ -1324,17 +1612,12 @@
   }
 
   async function saveOrShareImage(dataUrl, filename) {
-    if (
-      typeof File !== 'undefined' &&
-      typeof navigator.share === 'function' &&
-      typeof navigator.canShare === 'function'
-    ) {
+    if (canSharePhotos) {
       try {
         const file = createPngFile(dataUrl, filename);
         if (navigator.canShare({ files: [file] })) {
-          showToast('Choose “Save Image” in the share sheet to add it to Photos.');
-          await navigator.share({ files: [file], title: 'SugarSnap photo' });
-          showToast('Share complete. If you chose Save Image, check Photos. ♡');
+          if (isIOS) showToast('Choose “Save Image” to add this photo to Photos.');
+          await navigator.share({ files: [file], title: 'sansnap photo' });
           return;
         }
       } catch (err) {
@@ -1343,26 +1626,23 @@
           return;
         }
         console.error('Unable to share photobooth image:', err);
-        showToast('Sharing failed; downloading the PNG to Files instead.');
-        triggerDownload(dataUrl, filename);
-        return;
       }
     }
 
     triggerDownload(dataUrl, filename);
-    showToast('Downloaded to Files. Use Share → Save Image to add it to Photos.');
+    showToast(isIOS ? 'Open the PNG in Files, then choose Share → Save Image.' : 'PNG download started.');
   }
 
   async function downloadComposition() {
     const dataUrl = saveCurrentToGallery();
     triggerPrintAnimation(dataUrl);
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    await saveOrShareImage(dataUrl, `sugarsnap-${stamp}.png`);
+    await saveOrShareImage(dataUrl, `sansnap-${stamp}.png`);
   }
 
   async function copyCompositionToClipboard() {
     if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
-      showToast('Clipboard image copy is unavailable in this browser — use Save to Photos!');
+      showToast('Clipboard image copy is unavailable. Use the save button instead.');
       return;
     }
     const out = renderCleanExportCanvas();
@@ -1373,7 +1653,7 @@
         sfx.pop();
         showToast('Copied image to clipboard! ♡');
       } catch {
-        showToast('Could not copy to clipboard — try Save to Photos!');
+        showToast('Could not copy to clipboard. Try saving the photo.');
       }
     }, 'image/png');
   }
@@ -1446,18 +1726,18 @@
   }
 
   function bindEvents() {
+    const topbarToggle = document.getElementById('topbarToggle');
+    const topbarContent = document.getElementById('topbarContent');
+    topbarToggle.addEventListener('click', () => {
+      const collapse = !topbarContent.inert;
+      topbarContent.inert = collapse;
+      topbarToggle.setAttribute('aria-expanded', String(!collapse));
+      topbarToggle.title = collapse ? 'Show toolbar' : 'Collapse toolbar';
+      topbarToggle.setAttribute('aria-label', topbarToggle.title);
+    });
+
     els.layoutBtns.forEach((btn) => {
       btn.addEventListener('click', () => setLayout(btn.dataset.layout));
-    });
-
-    els.dialLayoutBtns.forEach((btn) => {
-      btn.addEventListener('click', () => setLayout(btn.dataset.dialLayout));
-    });
-
-    els.cycleLayoutDialBtn.addEventListener('click', () => {
-      const order = ['single', 'strip4', 'grid4', 'duo'];
-      const next = order[(order.indexOf(state.layoutId) + 1) % order.length];
-      setLayout(next);
     });
 
     const toggleSound = () => {
@@ -1481,7 +1761,6 @@
       els.galleryToggleBtn.focus();
     });
 
-    els.modeSwitchBtn.addEventListener('click', openEditor);
     els.closeEditorBtn.addEventListener('click', closeEditor);
     els.decorateView.addEventListener('cancel', (event) => {
       event.preventDefault();
@@ -1496,7 +1775,7 @@
       sfx.pop();
     });
 
-    els.switchCameraBtn.hidden = !isMobileCameraDevice();
+    els.switchCameraBtn.hidden = !isMobileDevice;
     els.switchCameraBtn.addEventListener('click', () => {
       startCamera(state.facingMode === 'user' ? 'environment' : 'user');
     });
@@ -1510,6 +1789,7 @@
     els.filterDialBtn.addEventListener('click', () => {
       const idx = PHOTO_FILTERS.findIndex((f) => f.id === state.filterId);
       const nextFilter = PHOTO_FILTERS[(idx + 1) % PHOTO_FILTERS.length];
+      state.autoMonochrome = false;
       state.filterId = nextFilter.id;
       filterDialAngle += 60;
       els.filterDialBtn.style.transform = `rotate(${filterDialAngle}deg)`;
@@ -1520,8 +1800,13 @@
       showToast(`Filter: ${nextFilter.name}`);
     });
 
+    els.newPhotosBtn.addEventListener('click', startNewPhotos);
+    els.stopCaptureBtn.addEventListener('click', () => captureSession?.abort());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) captureSession?.abort();
+    });
     els.shutterBtn.addEventListener('click', captureFromCamera);
-    els.lcdQuickSnapBtn.addEventListener('click', captureFromCamera);
+    els.captureBtn.addEventListener('click', captureFromCamera);
     els.retryCameraBtn.addEventListener('click', () => startCamera());
     els.fallbackUploadBtn.addEventListener('click', () => els.photoUploadInput.click());
     els.fallbackDemoBtn.addEventListener('click', fillDemoPhotos);
@@ -1554,6 +1839,10 @@
       showToast('Saved & printed to filmstrip! ♡');
     });
     els.copyImageBtn.addEventListener('click', copyCompositionToClipboard);
+    if (canSharePhotos) {
+      els.downloadBtn.textContent = isIOS ? '📤 Save to Photos' : '📤 Save or share';
+      els.downloadBtn.title = isIOS ? 'Choose Save Image to add this photo to Photos' : 'Save or share this PNG';
+    }
     els.downloadBtn.addEventListener('click', downloadComposition);
 
     // Sidebar tabs
@@ -1596,6 +1885,13 @@
     });
 
     // Selected sticker inspector sliders & quickbar
+    els.ticketText.addEventListener('focus', pushHistory);
+    els.ticketText.addEventListener('input', () => {
+      const sticker = getSelectedSticker();
+      if (sticker?.text === undefined) return;
+      sticker.text = els.ticketText.value;
+      scheduleCanvasRender();
+    });
     let sliderSnapshotSaved = false;
     els.stickerScaleSlider.addEventListener('pointerdown', () => {
       sliderSnapshotSaved = false;
@@ -1646,6 +1942,7 @@
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
+      if (els.framePreview.open) return;
       const activeTag = document.activeElement?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
 
@@ -1680,7 +1977,6 @@
     bindEvents();
     setupToolsDrawer();
     syncSoundControls();
-    syncLayoutDialVisuals(state.layoutId);
     syncViewfinder();
     renderFilterPills();
     renderFrameGrid();
@@ -1688,10 +1984,15 @@
     renderGallery();
     startCamera();
 
+    await window.SugarSnap.loadStickerSheets();
     // Preload built-in sticker images & saved custom stickers
     await Promise.allSettled(
       BUILTIN_STICKERS.map((s) => loadStickerImage(s.src).then((img) => stickerImageMap.set(s.src, img)))
     );
+    buildTemplateCards();
+    renderTemplateFields();
+    renderStickerCategoryPills();
+    renderStickerGrid();
 
     state.customStickers = await loadCustomStickers();
     await Promise.allSettled(

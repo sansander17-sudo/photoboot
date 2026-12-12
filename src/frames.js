@@ -1,7 +1,9 @@
 (() => {
   const NS = (window.SugarSnap = window.SugarSnap || {});
 
+  const { templates, background, foreground } = NS.templates;
   const LAYOUTS = {
+  strip3: { id: 'strip3', label: '3-Cut', count: 3, width: 640, height: 1720 },
   single: { id: 'single', label: '1-Cut', count: 1, width: 960, height: 1140 },
   duo: { id: 'duo', label: '2-Cut', count: 2, width: 760, height: 1180 },
   strip4: { id: 'strip4', label: '4-Cut Strip', count: 4, width: 620, height: 1640 },
@@ -100,7 +102,12 @@ const FRAMES = [
   },
 ];
 
-function getLayoutSlots(layoutId) {
+function getPrintSize(state) {
+  return templates[state.frameId] || LAYOUTS[state.layoutId] || LAYOUTS.single;
+}
+
+function getLayoutSlots(layoutId, frameId) {
+  if (templates[frameId]) return templates[frameId].slots;
   const layout = LAYOUTS[layoutId] || LAYOUTS.single;
   const { width: W, height: H } = layout;
 
@@ -124,14 +131,14 @@ function getLayoutSlots(layoutId) {
     ];
   }
 
-  if (layoutId === 'strip4') {
+  if (layoutId === 'strip4' || layoutId === 'strip3') {
     const padX = 50;
     const padTop = 52;
     const footerH = 158;
     const gap = 24;
     const slotW = W - padX * 2;
-    const slotH = Math.floor((H - padTop - footerH - gap * 3) / 4);
-    return Array.from({ length: 4 }, (_, i) => ({
+    const slotH = Math.floor((H - padTop - footerH - gap * (layout.count - 1)) / layout.count);
+    return Array.from({ length: layout.count }, (_, i) => ({
       x: padX,
       y: padTop + i * (slotH + gap),
       w: slotW,
@@ -387,22 +394,24 @@ function drawFrameForegroundDecor(ctx, W, H, slots, frame, accentColor) {
  * Render the entire photobooth composition (frame, photos, caption/date, and placed stickers).
  */
 function renderComposition(ctx, state, stickerImageMap, { includeSelection = true } = {}) {
-  const layout = LAYOUTS[state.layoutId] || LAYOUTS.single;
+  const layout = getPrintSize(state);
+  const template = templates[state.frameId];
   const W = layout.width;
   const H = layout.height;
   const frame = FRAMES.find((f) => f.id === state.frameId) || FRAMES[0];
   const filterDef = PHOTO_FILTERS.find((f) => f.id === state.filterId) || PHOTO_FILTERS[0];
-  const slots = getLayoutSlots(state.layoutId);
+  const slots = getLayoutSlots(state.layoutId, state.frameId);
 
   ctx.clearRect(0, 0, W, H);
 
   // 1. Frame Background
-  drawFrameBackground(ctx, W, H, frame, state.frameColor);
+  if (template) background(ctx, state.frameId);
+  else drawFrameBackground(ctx, W, H, frame, state.frameColor);
 
   // 2. Photos inside frame slots
   slots.forEach((slot, idx) => {
     ctx.save();
-    const cornerR = frame.id === 'film' ? 8 : 18;
+    const cornerR = template?.radius ?? (frame.id === 'film' ? 8 : 18);
     roundedRectPath(ctx, slot.x, slot.y, slot.w, slot.h, cornerR);
     ctx.clip();
 
@@ -424,50 +433,54 @@ function renderComposition(ctx, state, stickerImageMap, { includeSelection = tru
     }
     ctx.restore();
 
-    // Subtle crisp frame inner border around photo
+    if (template && state.frameId !== 'vows') return;
     ctx.save();
     roundedRectPath(ctx, slot.x, slot.y, slot.w, slot.h, cornerR);
-    ctx.lineWidth = frame.id === 'minimal' ? 3 : 4;
+    ctx.lineWidth = template ? 8 : frame.id === 'minimal' ? 3 : 4;
     ctx.strokeStyle = frame.id === 'film' ? '#17141D' : 'rgba(255, 255, 255, 0.9)';
     ctx.stroke();
     ctx.restore();
   });
 
-  // 3. Foreground frame accents
-  drawFrameForegroundDecor(ctx, W, H, slots, frame, state.frameColor);
+  if (template) {
+    foreground(ctx, state.frameId, state.templateText[state.frameId]);
+  } else {
+    // 3. Foreground frame accents
+    drawFrameForegroundDecor(ctx, W, H, slots, frame, state.frameColor);
 
-  // 4. Caption & Date stamp in footer
-  const lastSlot = slots[slots.length - 1];
-  const footerTop = lastSlot.y + lastSlot.h;
-  const footerCenterY = footerTop + (H - footerTop) / 2;
-  const isDark = isDarkHex(state.frameColor || frame.defaultBg);
-  const ink = isDark ? '#FFF6FA' : frame.defaultInk;
+    // 4. Caption & Date stamp in footer
+    const lastSlot = slots[slots.length - 1];
+    const footerTop = lastSlot.y + lastSlot.h;
+    const footerCenterY = footerTop + (H - footerTop) / 2;
+    const isDark = isDarkHex(state.frameColor || frame.defaultBg);
+    const ink = isDark ? '#FFF6FA' : frame.defaultInk;
 
-  ctx.save();
-  ctx.fillStyle = ink;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+    ctx.save();
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-  const caption = (state.caption || '').trim();
-  const dateStr = state.showDate
-    ? new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' })
-    : '';
+    const caption = (state.caption || '').trim();
+    const dateStr = state.showDate
+      ? new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' })
+      : '';
 
-  if (caption && dateStr) {
-    ctx.font = '800 32px Quicksand, Trebuchet MS, sans-serif';
-    ctx.fillText(caption, W / 2, footerCenterY - 14);
-    ctx.globalAlpha = 0.78;
-    ctx.font = '700 20px Quicksand, Trebuchet MS, sans-serif';
-    ctx.fillText(dateStr, W / 2, footerCenterY + 22);
-  } else if (caption) {
-    ctx.font = '800 34px Quicksand, Trebuchet MS, sans-serif';
-    ctx.fillText(caption, W / 2, footerCenterY);
-  } else if (dateStr) {
-    ctx.globalAlpha = 0.82;
-    ctx.font = '700 22px Quicksand, Trebuchet MS, sans-serif';
-    ctx.fillText(dateStr, W / 2, footerCenterY);
+    if (caption && dateStr) {
+      ctx.font = '800 32px Quicksand, Trebuchet MS, sans-serif';
+      ctx.fillText(caption, W / 2, footerCenterY - 14);
+      ctx.globalAlpha = 0.78;
+      ctx.font = '700 20px Quicksand, Trebuchet MS, sans-serif';
+      ctx.fillText(dateStr, W / 2, footerCenterY + 22);
+    } else if (caption) {
+      ctx.font = '800 34px Quicksand, Trebuchet MS, sans-serif';
+      ctx.fillText(caption, W / 2, footerCenterY);
+    } else if (dateStr) {
+      ctx.globalAlpha = 0.82;
+      ctx.font = '700 22px Quicksand, Trebuchet MS, sans-serif';
+      ctx.fillText(dateStr, W / 2, footerCenterY);
+    }
+    ctx.restore();
   }
-  ctx.restore();
 
   // 5. Placed Stickers
   for (const st of state.placedStickers) {
@@ -484,6 +497,21 @@ function renderComposition(ctx, state, stickerImageMap, { includeSelection = tru
       ctx.scale(-1, 1);
     }
     ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+    if (st.text !== undefined) {
+      const words = st.text.trim().split(/\s+/);
+      const lines = [];
+      for (const word of words) {
+        const last = lines.length - 1;
+        if (last < 0 || lines[last].length + word.length >= 9) lines.push(word);
+        else lines[last] += ' ' + word;
+      }
+      ctx.scale(drawW / 200, drawH / 120);
+      const step = Math.min(23, 92 / lines.length);
+      ctx.font = 'bold ' + step + 'px Arial, sans-serif';
+      ctx.fillStyle = '#27221d';
+      ctx.textBaseline = 'middle';
+      lines.forEach((line, i) => ctx.fillText(line, -48, (i - (lines.length - 1) / 2) * step, 96));
+    }
     ctx.restore();
 
     if (includeSelection && st.id === state.selectedStickerId) {
@@ -543,6 +571,7 @@ function drawStickerSelectionBox(ctx, st, drawW, drawH) {
     PHOTO_FILTERS,
     FRAMES,
     getLayoutSlots,
+    getPrintSize,
     renderComposition,
   };
 })();

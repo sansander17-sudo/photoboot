@@ -1,14 +1,15 @@
 (() => {
   const NS = (window.SugarSnap = window.SugarSnap || {});
 
-  function svgUrl(body, viewBox = '0 0 120 120') {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="240" height="240">${body}</svg>`;
+  function svgUrl(body, viewBox = '0 0 120 120', height = 240) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="240" height="${height}">${body}</svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 const STICKER_CATEGORIES = [
   { id: 'all', label: 'All' },
   { id: 'custom', label: 'My Uploads' },
+  { id: 'keepsake', label: 'Keepsake' },
   { id: 'kawaii', label: 'Kawaii' },
   { id: 'hearts', label: 'Hearts & Stars' },
   { id: 'coquette', label: 'Bows & Glam' },
@@ -16,7 +17,22 @@ const STICKER_CATEGORIES = [
   { id: 'words', label: 'Words' },
 ];
 
+const ticketSrc = svgUrl(`
+  <path d="M6 0H194L200 6V114L194 120H6L0 114V6Z" fill="#f7ead7"/>
+  <rect x="10" y="10" width="180" height="100" fill="none" stroke="#b33132" stroke-width="2"/>
+  <path d="M42 10V110M158 10V110" stroke="#b33132" stroke-width="2" stroke-dasharray="4 3"/>
+  <g font-family="monospace" font-size="14" font-weight="bold" text-anchor="middle" fill="#aa292b">
+    <text transform="translate(31 60) rotate(-90)">18815229</text>
+    <text transform="translate(170 60) rotate(90)">18452911</text>
+  </g>`, '0 0 200 120', 144);
+
 const BUILTIN_STICKERS = [
+  ...Object.entries({
+    cat: 'Kitten star', hibiscus: 'Ivory hibiscus', star: 'Stitched star',
+    cupid: 'Cupid pup', puppy: 'Heart hug pup', bear: 'Birthday teddy',
+    gift: 'Ribbon gift', cake: 'Berry cake', camera: 'Instant camera',
+  }).map(([id, name]) => ({ id, name, category: 'keepsake', src: NS.keepsake[id] })),
+  { id: 'ticket', name: 'Message ticket', category: 'keepsake', src: ticketSrc },
   // Kawaii Characters & Accessories
   {
     id: 'kawaii-bunny',
@@ -441,6 +457,7 @@ async function processUploadedStickerFile(file, { removeWhiteBg = false } = {}) 
 }
 
   NS.stickers = {
+    ticketSrc,
     STICKER_CATEGORIES,
     BUILTIN_STICKERS,
     loadStickerImage,

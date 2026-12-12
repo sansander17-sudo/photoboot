@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SugarSnap ♡ Retro Instant Photobooth</title>
+  <title>sansnap ♡ Retro Instant Photobooth</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -17,50 +17,58 @@
 
   <!-- Top Navigation Header -->
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-title-row">
-        <h1>SugarSnap</h1>
-        <span class="brand-heart" aria-hidden="true">♡</span>
-      </div>
-      <span class="brand-sub">kawaii photobooth studio</span>
-    </div>
+    <button type="button" class="topbar-toggle" id="topbarToggle" aria-expanded="true" aria-controls="topbarContent" aria-label="Collapse toolbar" title="Collapse toolbar">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m5 12 5-5 5 5"/>
+      </svg>
+    </button>
+    <div id="topbarContent" class="topbar-content">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="brand-title-row">
+            <h1>sansnap</h1>
+            <span class="brand-heart" aria-hidden="true">♡</span>
+          </div>
+          <span class="brand-sub">kawaii photobooth studio</span>
+        </div>
 
-    <div class="topbar-right">
-      <div class="layout-switcher" role="group" aria-label="Photo layout">
-        <button type="button" class="pill-btn is-active" data-layout="single" aria-pressed="true">
-          <span class="pill-icon" aria-hidden="true">▢</span> 1-Cut
-        </button>
-        <button type="button" class="pill-btn" data-layout="duo" aria-pressed="false">
-          <span class="pill-icon" aria-hidden="true">日</span> 2-Cut
-        </button>
-        <button type="button" class="pill-btn" data-layout="strip4" aria-pressed="false">
-          <span class="pill-icon" aria-hidden="true">目</span> 4-Cut Strip
-        </button>
-        <button type="button" class="pill-btn" data-layout="grid4" aria-pressed="false">
-          <span class="pill-icon" aria-hidden="true">田</span> 2×2 Grid
-        </button>
-      </div>
+        <div class="topbar-right">
+          <div class="layout-switcher" role="group" aria-label="Photo layout">
+            <button type="button" class="pill-btn is-active" data-layout="single" aria-pressed="true">
+              <span class="pill-icon" aria-hidden="true">▢</span> 1-Cut
+            </button>
+            <button type="button" class="pill-btn" data-layout="duo" aria-pressed="false">
+              <span class="pill-icon" aria-hidden="true">日</span> 2-Cut
+            </button>
+            <button type="button" class="pill-btn" data-layout="strip3" aria-pressed="false">
+              <span class="pill-icon" aria-hidden="true">☰</span> 3-Cut
+            </button>
+            <button type="button" class="pill-btn" data-layout="strip4" aria-pressed="false">
+              <span class="pill-icon" aria-hidden="true">目</span> 4-Cut Strip
+            </button>
+            <button type="button" class="pill-btn" data-layout="grid4" aria-pressed="false">
+              <span class="pill-icon" aria-hidden="true">田</span> 2×2 Grid
+            </button>
+          </div>
 
-      <div class="topbar-actions">
-        <button
-          type="button"
-          id="galleryToggleBtn"
-          class="icon-pill"
-          aria-expanded="false"
-          aria-controls="gallerySection"
-          title="Show recent snaps"
-        >
-          <span>Recent Snaps</span>
-          <span class="count-pill" id="galleryCount">0</span>
-        </button>
-        <button type="button" id="soundToggleBtn" class="icon-pill" aria-pressed="true" title="Toggle camera sound effects">
-          <span id="soundIcon" aria-hidden="true">🔊</span>
-          <span class="hide-sm">SFX</span>
-        </button>
-        <button type="button" id="modeSwitchBtn" class="icon-pill accent-dark" title="Preview and edit" aria-haspopup="dialog" aria-controls="decorateView">
-          <span id="modeSwitchLabel">Decorate</span>
-          <span id="modeSwitchIcon" aria-hidden="true">✨</span>
-        </button>
+          <div class="topbar-actions">
+            <button
+              type="button"
+              id="galleryToggleBtn"
+              class="icon-pill"
+              aria-expanded="false"
+              aria-controls="gallerySection"
+              title="Show recent snaps"
+            >
+              <span>Recent Snaps</span>
+              <span class="count-pill" id="galleryCount">0</span>
+            </button>
+            <button type="button" id="soundToggleBtn" class="icon-pill" aria-pressed="true" title="Toggle camera sound effects">
+              <span id="soundIcon" aria-hidden="true">🔊</span>
+              <span class="hide-sm">SFX</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -110,31 +118,19 @@
           <!-- Left Strap Lug -->
           <div class="strap-lug left" aria-hidden="true"><span></span></div>
 
-          <!-- Left Camera Cladding: Layout Rotary Dial, ON/OFF Switch, Mirror Dial -->
+          <!-- Left Camera Cladding: Capture Button, ON/OFF Switch, Mirror Dial -->
           <div class="camera-left-panel">
             <div class="strap-eyelet" aria-hidden="true"></div>
 
-            <!-- Interactive Rotary Layout Dial -->
-            <div class="rotary-dial-wrap">
-              <div class="dial-pointer" aria-hidden="true">▼</div>
-              <div class="rotary-dial" id="layoutDial" role="group" aria-label="Camera layout dial">
-                <button type="button" class="dial-pos pos-top is-active" data-dial-layout="single" title="1-Cut">
-                  <span>1-CUT</span>
-                </button>
-                <button type="button" class="dial-pos pos-right" data-dial-layout="strip4" title="4-Cut Strip">
-                  <span>4-CUT</span>
-                </button>
-                <button type="button" class="dial-pos pos-bottom" data-dial-layout="grid4" title="2x2 Grid">
-                  <span>2×2</span>
-                </button>
-                <button type="button" class="dial-pos pos-left" data-dial-layout="duo" title="2-Cut">
-                  <span>2-CUT</span>
-                </button>
-                <button type="button" id="cycleLayoutDialBtn" class="dial-center-cap" title="Rotate layout dial">
-                  <span class="dial-needle" id="layoutDialNeedle"></span>
-                </button>
-              </div>
-            </div>
+            <button type="button" id="captureBtn" class="capture-btn" aria-label="Capture photos">
+              <span class="capture-cap">
+                <svg width="34" height="30" viewBox="0 0 34 30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 8h5l3-4h8l3 4h5a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/>
+                  <circle cx="17" cy="17" r="6"/>
+                  <circle cx="27" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+                </svg>
+              </span>
+            </button>
 
             <!-- Physical ON / OFF Sound Rocker Switch -->
             <div class="rocker-switch-row">
@@ -175,7 +171,16 @@
                 <span class="status-dot"></span>
                 <span id="stageStatusText">Ready to snap!</span>
               </div>
-              <div class="slot-thumbs" id="slotThumbs" aria-label="Photo slots"></div>
+              <div class="slot-controls">
+                <div class="slot-thumbs" id="slotThumbs" aria-label="Photo slots"></div>
+                <button type="button" class="new-photos-btn" id="newPhotosBtn" disabled
+                  aria-label="New photos" title="Clear current shots and start a new set">
+                  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 3v5h5M3 8a7.2 7.2 0 1 1 .6 5.5"/>
+                  </svg>
+                  New
+                </button>
+              </div>
             </div>
 
             <!-- LCD Viewport 1: Live Camera Capture -->
@@ -193,9 +198,7 @@
 
                 <div class="lcd-hud-bottom">
                   <span class="hud-speaker" aria-hidden="true">🔊</span>
-                  <button type="button" id="lcdQuickSnapBtn" class="lcd-ready-pill" title="Snap photo">
-                    Ready! ♡
-                  </button>
+                  <button type="button" id="stopCaptureBtn" class="lcd-stop-pill" hidden>Stop</button>
                   <span class="hud-mirror-badge" id="hudMirrorBadge" aria-hidden="true">◫</span>
                 </div>
 
@@ -326,25 +329,29 @@
 
       <!-- Frames & Filters Panel -->
       <div id="panelFrames" class="sidebar-panel" role="tabpanel" aria-labelledby="tabFrames">
-        <div class="panel-section">
-          <div class="section-title-row">
-            <h3>Frames</h3>
+        <details class="panel-section">
+          <summary>
+            Templates
+            <span class="section-sub">Auto layout</span>
+          </summary>
+          <div id="templateFields" class="frame-customizer" hidden></div>
+          <div id="templateGrid" class="frame-grid"></div>
+        </details>
+        <details class="panel-section">
+          <summary>
+            Frames
             <span class="section-sub">All layouts</span>
-          </div>
+          </summary>
           <div class="frame-grid" id="frameGrid"></div>
-        </div>
+        </details>
 
-        <div class="panel-section">
-          <div class="section-title-row">
-            <h3>Photo Filter</h3>
-          </div>
+        <details class="panel-section">
+          <summary>Photo Filter</summary>
           <div class="filter-pills" id="filterPills" role="group" aria-label="Photo color filters"></div>
-        </div>
+        </details>
 
-        <div class="panel-section">
-          <div class="section-title-row">
-            <h3>Frame Details</h3>
-          </div>
+        <details class="panel-section" id="frameDetails">
+          <summary>Frame Details</summary>
           <div class="frame-customizer">
             <label class="field-label" for="frameCaptionInput">Custom Caption</label>
             <input
@@ -353,7 +360,7 @@
               class="text-input"
               maxlength="36"
               placeholder="e.g. besties forever ♡"
-              value="SugarSnap ♡"
+              value="sansnap ♡"
             />
 
             <div class="color-row">
@@ -378,7 +385,7 @@
               <span>Stamp today's date on frame</span>
             </label>
           </div>
-        </div>
+        </details>
       </div>
 
       <!-- Stickers Panel -->
@@ -407,6 +414,10 @@
             <h3>Selected Sticker</h3>
             <button type="button" id="deselectStickerBtn" class="text-link">Done</button>
           </div>
+          <label class="field-label" id="ticketTextField" hidden>
+            Ticket message
+            <input class="text-input" id="ticketText" maxlength="42" type="text" />
+          </label>
           <div class="slider-row">
             <label for="stickerScaleSlider">Size</label>
             <input type="range" id="stickerScaleSlider" min="0.25" max="2.5" step="0.02" value="1" />
@@ -462,9 +473,9 @@
           type="button"
           id="downloadBtn"
           class="lcd-pill-btn primary"
-          title="On iPad, choose Save Image in the share sheet to add it to Photos"
+          title="Download this photo as a PNG"
         >
-          📤 Save to Photos
+          ⬇ Download PNG
         </button>
         <button type="button" id="saveSnapshotBtn" class="lcd-pill-btn">
           📌 Save to Gallery
@@ -485,11 +496,26 @@
     </div>
   </dialog>
 
+  <dialog id="framePreview" class="frame-preview" aria-labelledby="framePreviewTitle">
+    <header class="editor-heading">
+      <h2 id="framePreviewTitle"></h2>
+      <form method="dialog">
+        <button type="submit" class="lcd-pill-btn" aria-label="Close preview" autofocus>✕</button>
+      </form>
+    </header>
+    <canvas id="framePreviewCanvas" aria-label="Frame preview"></canvas>
+  </dialog>
+
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
   <script defer src="./src/audio.js"></script>
   <script defer src="./src/storage.js"></script>
+  <script defer src="./assets/keepsake.js"></script>
   <script defer src="./src/stickers.js"></script>
+  <script defer src="./assets/sticker-sheets.js"></script>
+  <script defer src="./assets/sticker-extras.js"></script>
+  <script defer src="./src/scrapbook.js"></script>
+  <script defer src="./src/templates.js"></script>
   <script defer src="./src/frames.js"></script>
   <script defer src="./src/app.js"></script>
 </body>
