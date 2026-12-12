@@ -538,43 +538,11 @@ function drawStickerSelectionBox(ctx, st, drawW, drawH) {
   ctx.restore();
 }
 
-/**
- * Draw a lightweight frame preview border on the live camera viewfinder overlay.
- */
-function renderLiveFrameOverlay(ctx, w, h, frameId, accentColor) {
-  ctx.clearRect(0, 0, w, h);
-  const frame = FRAMES.find((f) => f.id === frameId) || FRAMES[0];
-  const borderCol = accentColor || frame.defaultBg;
-
-  const thickness = Math.max(14, Math.round(Math.min(w, h) * 0.038));
-  ctx.save();
-  ctx.strokeStyle = borderCol;
-  ctx.globalAlpha = 0.82;
-  ctx.lineWidth = thickness * 2;
-  ctx.strokeRect(0, 0, w, h);
-  ctx.restore();
-
-  if (frame.id === 'strawberry') {
-    drawMiniHeart(ctx, 26, 26, 11, '#FF5D8F', -0.2);
-    drawMiniHeart(ctx, w - 26, 26, 11, '#FF5D8F', 0.2);
-  } else if (frame.id === 'coquette') {
-    drawMiniBow(ctx, 30, 24, 16, '#FF75A8');
-    drawMiniBow(ctx, w - 30, 24, 16, '#FF75A8');
-  } else if (frame.id === 'starry') {
-    drawMiniStar(ctx, 26, 26, 11, '#FFD166');
-    drawMiniStar(ctx, w - 26, 26, 11, '#FFF8CC');
-  } else if (frame.id === 'matcha') {
-    drawMiniDaisy(ctx, 26, 26, 12);
-    drawMiniDaisy(ctx, w - 26, 26, 12);
-  }
-}
-
   NS.frames = {
     LAYOUTS,
     PHOTO_FILTERS,
     FRAMES,
     getLayoutSlots,
     renderComposition,
-    renderLiveFrameOverlay,
   };
 })();

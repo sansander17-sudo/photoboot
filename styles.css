@@ -871,11 +871,9 @@ label {
   box-shadow: 0 1px 1px #fff4, 0 -2px 3px #17130f;
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
   border-radius: 12px;
   overflow: hidden;
   background: #1f1916;
-  border: 2px solid var(--ink);
   display: grid;
   place-items: center;
 }
@@ -886,6 +884,8 @@ label {
 }
 
 #cameraVideo {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -894,14 +894,6 @@ label {
 
 #cameraVideo.is-mirrored {
   transform: scaleX(-1);
-}
-
-.live-overlay-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
 }
 
 /* LCD HUD Elements */
@@ -1092,7 +1084,78 @@ label {
   }
 }
 
-/* Decorate Canvas Editor Inside LCD */
+/* Print preview and editor */
+body:has(.photo-editor[open]) {
+  overflow: hidden;
+}
+
+.photo-editor {
+  width: min(900px, 96vw);
+  max-height: 94dvh;
+  background: var(--cream-shell);
+  border: var(--border-ink);
+  border-radius: 22px;
+  box-shadow: 0 6px var(--ink), 0 24px 60px #21160f55;
+  color: var(--ink);
+  padding: 0 16px 16px;
+  overflow: auto;
+}
+
+.photo-editor[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 0 16px;
+}
+
+.photo-editor::backdrop {
+  background: #291d1599;
+  backdrop-filter: blur(4px);
+}
+
+.editor-heading {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--cream-shell);
+  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.editor-heading h2 {
+  margin: 0;
+  font: 700 1.35rem var(--font-display);
+}
+
+.editor-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.editor-preview .editor-canvas-wrap {
+  flex: 1;
+}
+
+.photo-editor .studio-sidebar {
+  position: static;
+  max-height: min(70dvh, 660px);
+}
+
+@media (max-width: 740px) {
+  .photo-editor[open] {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+    padding-inline: 10px;
+  }
+
+  .photo-editor .studio-sidebar {
+    max-height: none;
+  }
+}
+
 .editor-canvas-wrap {
   position: relative;
   width: 100%;
@@ -1122,7 +1185,7 @@ label {
 
 #editorCanvas {
   max-width: 100%;
-  max-height: 52vh;
+  max-height: 56vh;
   width: auto;
   height: auto;
   border-radius: 8px;
@@ -1333,10 +1396,11 @@ label {
   margin-top: -4px;
   z-index: 4;
   --printer-lip: 19px;
+  --slot-width: 72%;
 }
 
 .printer-housing {
-  padding: 10px 24px var(--printer-lip);
+  padding: 10px 0 var(--printer-lip);
   background: linear-gradient(90deg, #674a3044, transparent 5% 94%, #674a3055),
     linear-gradient(#96836b, var(--cream-shell) 18%, #fffaf0 60%, #dbcbb2);
   border: var(--border-ink);
@@ -1359,7 +1423,7 @@ label {
 
 .printer-slot-recess {
   box-shadow: inset 0 3px 4px #492a0e88, 0 2px 1px #fffc;
-  width: 72%;
+  width: var(--slot-width);
   height: 18px;
   border-radius: 10px;
   border: var(--border-thin);
@@ -1378,11 +1442,11 @@ label {
 
 .printer-eject-viewport {
   position: relative;
-  width: calc((100% - 52px) * 0.72);
+  width: var(--slot-width);
   overflow: hidden;
   /* Align the paper with the slot while reserving space below the camera. */
   margin: calc(-7px - var(--printer-lip)) auto 0;
-  padding: 0 14px 16px;
+  padding: 0 30px 24px;
   pointer-events: none;
 }
 
@@ -1392,29 +1456,40 @@ label {
 
 .printed-paper-sheet {
   position: relative;
-  pointer-events: auto;
-  background: var(--cream-light);
-  border: var(--border-ink);
-  border-top: 0;
-  border-radius: 0 0 14px 14px;
-  padding: 10px 12px 12px;
-  box-shadow: 0 8px 20px rgba(45, 36, 30, 0.18);
-  transform: translateY(-105%);
-  transition: transform 1.65s cubic-bezier(0.22, 0.85, 0.36, 1);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  transform: translateY(-110%);
+  transition: transform 0.35s ease-in;
 }
 
 .printed-paper-sheet.is-ejected {
-  transform: translateY(0%);
+  transform: translateY(0);
+  transition: transform 1.65s cubic-bezier(0.22, 0.85, 0.36, 1);
+}
+
+.printed-photo {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 14px #38241038;
+}
+
+.printed-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 380px;
 }
 
 .tear-print-btn {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 28px;
+  left: calc(100% + 6px);
+  pointer-events: auto;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -1432,86 +1507,6 @@ label {
 .tear-print-btn:hover {
   background: var(--coral);
   color: #fff;
-}
-
-.printed-film-frame {
-  position: relative;
-  width: 100%;
-  max-width: 240px;
-  background: var(--film-dark);
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  padding: 6px 16px;
-  cursor: pointer;
-  transition: transform 0.15s ease;
-}
-
-.printed-film-frame:hover {
-  transform: scale(1.02);
-}
-
-.printed-film-frame img {
-  width: 100%;
-  max-height: 210px;
-  object-fit: contain;
-  display: block;
-  border-radius: 3px;
-  background: #fff;
-}
-
-.film-sprockets {
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  width: 6px;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    var(--cream-light) 0px,
-    var(--cream-light) 7px,
-    transparent 7px,
-    transparent 14px
-  );
-}
-
-.film-sprockets.left {
-  left: 5px;
-}
-
-.film-sprockets.right {
-  right: 5px;
-}
-
-.print-progress-card {
-  width: 100%;
-  max-width: 270px;
-  background: var(--cream-shell);
-  border: 1.5px solid var(--ink);
-  border-radius: 10px;
-  padding: 6px 10px;
-  text-align: center;
-}
-
-.print-progress-label {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--ink);
-  margin-bottom: 4px;
-}
-
-.print-progress-track {
-  width: 100%;
-  height: 9px;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid var(--ink);
-  background: var(--cream-light);
-  overflow: hidden;
-}
-
-.print-progress-fill {
-  width: 0%;
-  height: 100%;
-  background: var(--coral);
-  transition: width 0.12s linear;
 }
 
 /* ============================================================================
@@ -2107,14 +2102,7 @@ label {
 
   .camera-printer-base {
     width: 94%;
-  }
-
-  .printer-slot-recess {
-    width: 88%;
-  }
-
-  .printer-eject-viewport {
-    width: calc((100% - 52px) * 0.88);
+    --slot-width: 88%;
   }
 }
 

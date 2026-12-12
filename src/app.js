@@ -9,8 +9,8 @@
     FRAMES,
     LAYOUTS,
     PHOTO_FILTERS,
+    getLayoutSlots,
     renderComposition,
-    renderLiveFrameOverlay,
   } = window.SugarSnap.frames;
   const {
     deleteCustomSticker,
@@ -20,7 +20,6 @@
   const { sfx } = window.SugarSnap;
 
   const state = {
-    mode: 'capture', // 'capture' | 'decorate'
     layoutId: 'single',
     frameId: 'strawberry',
     frameColor: '',
@@ -45,7 +44,7 @@
   let mediaStream = null;
   let dragInteraction = null;
   let rafPending = false;
-  let printProgressTimer = null;
+  let printRefreshTimer = null;
   let filterDialAngle = 0;
 
   // DOM Elements
@@ -59,17 +58,16 @@
     soundIcon: document.getElementById('soundIcon'),
     cameraSoundSwitch: document.getElementById('cameraSoundSwitch'),
     modeSwitchBtn: document.getElementById('modeSwitchBtn'),
-    modeSwitchIcon: document.getElementById('modeSwitchIcon'),
-    modeSwitchLabel: document.getElementById('modeSwitchLabel'),
 
     stageStatusText: document.getElementById('stageStatusText'),
     slotThumbs: document.getElementById('slotThumbs'),
 
-    captureView: document.getElementById('captureView'),
     decorateView: document.getElementById('decorateView'),
+    closeEditorBtn: document.getElementById('closeEditorBtn'),
+    sidebar: document.querySelector('.studio-sidebar'),
+    studio: document.querySelector('.studio'),
     viewfinderShell: document.getElementById('viewfinderShell'),
     cameraVideo: document.getElementById('cameraVideo'),
-    liveOverlayCanvas: document.getElementById('liveOverlayCanvas'),
     cameraFallback: document.getElementById('cameraFallback'),
     fallbackTitle: document.getElementById('fallbackTitle'),
     fallbackDesc: document.getElementById('fallbackDesc'),
@@ -87,15 +85,12 @@
     shutterBtn: document.getElementById('shutterBtn'),
     lcdQuickSnapBtn: document.getElementById('lcdQuickSnapBtn'),
     photoUploadInput: document.getElementById('photoUploadInput'),
-    demoPhotoBtn: document.getElementById('demoPhotoBtn'),
     filterDialBtn: document.getElementById('filterDialBtn'),
 
     // Printer elements
     printedPaperSheet: document.getElementById('printedPaperSheet'),
-    printedFilmFrame: document.getElementById('printedFilmFrame'),
+    printedPhoto: document.getElementById('printedPhoto'),
     printedPreviewImg: document.getElementById('printedPreviewImg'),
-    printProgressText: document.getElementById('printProgressText'),
-    printProgressFill: document.getElementById('printProgressFill'),
     dismissPrintBtn: document.getElementById('dismissPrintBtn'),
 
     editorCanvasWrap: document.getElementById('editorCanvasWrap'),
@@ -183,7 +178,12 @@
     rafPending = true;
     requestAnimationFrame(() => {
       rafPending = false;
-      drawEditorCanvas();
+      if (els.decorateView.open) {
+        drawEditorCanvas();
+      } else if (els.printedPaperSheet.classList.contains('is-ejected')) {
+        clearTimeout(printRefreshTimer);
+        printRefreshTimer = setTimeout(refreshPrint, 150);
+      }
     });
   }
 
@@ -202,35 +202,21 @@
     renderComposition(ctx, state, stickerImageMap, { includeSelection: true });
   }
 
-  function drawLiveOverlay() {
-    const canvas = els.liveOverlayCanvas;
-    const rect = els.viewfinderShell.getBoundingClientRect();
-    const w = Math.max(320, Math.round(rect.width || 640));
-    const h = Math.max(240, Math.round(rect.height || 480));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const ctx = canvas.getContext('2d');
-    renderLiveFrameOverlay(ctx, w, h, state.frameId, state.frameColor);
+  function syncViewfinder() {
+    const [slot] = getLayoutSlots(state.layoutId);
+    els.viewfinderShell.style.aspectRatio = `${slot.w} / ${slot.h}`;
   }
 
   /* ---------------- Thermal Printer Ejection Animation ---------------- */
 
   function triggerPrintAnimation(customDataUrl = null) {
+    clearTimeout(printRefreshTimer);
     const dataUrl = customDataUrl || renderCleanExportCanvas().toDataURL('image/png');
     els.printedPreviewImg.src = dataUrl;
-
-    if (printProgressTimer) {
-      clearInterval(printProgressTimer);
-      printProgressTimer = null;
-    }
 
     // Reset sheet above slot before sliding down
     els.printedPaperSheet.hidden = false;
     els.printedPaperSheet.classList.remove('is-ejected');
-    els.printProgressFill.style.width = '0%';
-    els.printProgressText.textContent = 'PRINTING MEMORIES... 0% ♡';
 
     void els.printedPaperSheet.offsetWidth;
     sfx.print();
@@ -238,26 +224,9 @@
     requestAnimationFrame(() => {
       els.printedPaperSheet.classList.add('is-ejected');
     });
-
-    let pct = 0;
-    printProgressTimer = setInterval(() => {
-      pct = Math.min(100, pct + Math.floor(Math.random() * 11) + 7);
-      els.printProgressFill.style.width = `${pct}%`;
-      if (pct < 100) {
-        els.printProgressText.textContent = `PRINTING MEMORIES... ${pct}% ♡`;
-      } else {
-        els.printProgressText.textContent = 'PRINTED! CLICK STRIP TO DOWNLOAD ♡';
-        clearInterval(printProgressTimer);
-        printProgressTimer = null;
-      }
-    }, 115);
   }
 
   function dismissPrintSheet() {
-    if (printProgressTimer) {
-      clearInterval(printProgressTimer);
-      printProgressTimer = null;
-    }
     els.printedPaperSheet.classList.remove('is-ejected');
     setTimeout(() => {
       if (!els.printedPaperSheet.classList.contains('is-ejected')) {
@@ -288,7 +257,6 @@
       els.cameraVideo.srcObject = mediaStream;
       els.cameraFallback.hidden = true;
       applyVideoFilterAndMirror();
-      drawLiveOverlay();
     } catch (err) {
       const cameraErrors = {
         NotAllowedError: [
@@ -332,7 +300,6 @@
     els.fallbackTitle.textContent = title;
     els.fallbackDesc.textContent = desc;
     els.cameraFallback.hidden = false;
-    drawLiveOverlay();
   }
 
   function applyVideoFilterAndMirror() {
@@ -359,13 +326,8 @@
   async function captureFromCamera() {
     if (state.isCountingDown) return;
 
-    if (state.mode !== 'capture') {
-      setMode('capture');
-      return;
-    }
-
     if (!mediaStream || els.cameraVideo.readyState < 2) {
-      showToast('Camera is not ready — try UPLOAD or DEMO ✨!');
+      showToast('Camera is not ready yet. Try Upload instead.');
       return;
     }
 
@@ -422,11 +384,9 @@
     } else {
       state.activeSlot = Math.min(slotIndex, total - 1);
       updateStageHeader();
-      setMode('decorate');
-      switchSidebarTab('stickers');
       const printedUrl = saveCurrentToGallery();
       triggerPrintAnimation(printedUrl);
-      showToast('Snap captured & printing! Add cute stickers ✨');
+      showToast('Tap the print to preview and edit ♡');
     }
     scheduleCanvasRender();
   }
@@ -459,11 +419,9 @@
       showToast(`Photo added! Snap or upload slot ${nextEmpty + 1}`);
     } else {
       updateStageHeader();
-      setMode('decorate');
-      switchSidebarTab('stickers');
       const printedUrl = saveCurrentToGallery();
       triggerPrintAnimation(printedUrl);
-      showToast('Photos loaded & printing! Time to decorate ✨');
+      showToast('Tap the print to preview and edit ♡');
     }
     scheduleCanvasRender();
   }
@@ -593,29 +551,36 @@
     sfx.shutter();
     triggerFlash();
     updateStageHeader();
-    setMode('decorate');
-    switchSidebarTab('stickers');
     const printedUrl = saveCurrentToGallery();
     triggerPrintAnimation(printedUrl);
     scheduleCanvasRender();
-    showToast('Demo photos snapped & printing! ✨');
+    showToast('Tap the print to preview and edit ♡');
   }
 
   /* ---------------- Mode, Layout & Header ---------------- */
 
-  function setMode(mode) {
-    state.mode = mode;
-    const isDecorate = mode === 'decorate';
-    els.captureView.hidden = isDecorate;
-    els.decorateView.hidden = !isDecorate;
-    els.modeSwitchIcon.textContent = isDecorate ? '📷' : '✨';
-    els.modeSwitchLabel.textContent = isDecorate ? 'Camera' : 'Decorate';
+  function openEditor() {
+    if (els.decorateView.open || state.isCountingDown) return;
+    // Keep the same controls and event listeners available inside the modal.
+    els.decorateView.append(els.sidebar, els.toastRegion);
+    drawEditorCanvas();
+    els.decorateView.showModal();
+    els.decorateView.scrollTop = 0;
+  }
+
+  function closeEditor() {
+    els.decorateView.close();
+    els.studio.append(els.sidebar);
+    document.body.append(els.toastRegion);
+    syncViewfinder();
+    applyVideoFilterAndMirror();
     updateStageHeader();
-    if (isDecorate) {
-      scheduleCanvasRender();
-    } else {
-      drawLiveOverlay();
-    }
+    refreshPrint();
+  }
+
+  function refreshPrint() {
+    if (els.printedPaperSheet.hidden || els.decorateView.open) return;
+    els.printedPreviewImg.src = renderCleanExportCanvas().toDataURL('image/png');
   }
 
   function syncLayoutDialVisuals(layoutId) {
@@ -637,6 +602,7 @@
     if (!LAYOUTS[layoutId] || state.layoutId === layoutId) return;
     const prevPhotos = state.photos.filter(Boolean);
     const count = LAYOUTS[layoutId].count;
+    if (!els.printedPaperSheet.hidden) dismissPrintSheet();
     state.layoutId = layoutId;
     state.photos = Array.from({ length: count }, (_, i) => prevPhotos[i] || null);
     state.activeSlot = Math.max(0, state.photos.findIndex((p) => !p));
@@ -648,6 +614,7 @@
     });
 
     syncLayoutDialVisuals(layoutId);
+    syncViewfinder();
     sfx.pop();
     updateStageHeader();
     scheduleCanvasRender();
@@ -657,24 +624,16 @@
     const total = LAYOUTS[state.layoutId].count;
     const filled = state.photos.filter(Boolean).length;
 
-    if (state.mode === 'decorate') {
-      els.stageStatusText.textContent =
-        filled === total
-          ? `SNAP CAPTURED! (${filled}/${total})`
-          : `Editing (${filled}/${total} filled)`;
-    } else {
-      els.stageStatusText.textContent =
-        total === 1
-          ? 'Ready to snap!'
-          : `Slot ${state.activeSlot + 1} of ${total} (${filled} filled)`;
-    }
+    els.stageStatusText.textContent = total === 1
+      ? 'Ready to snap!'
+      : `Slot ${state.activeSlot + 1} of ${total} (${filled} filled)`;
 
     els.slotThumbs.innerHTML = '';
     for (let i = 0; i < total; i++) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'slot-thumb';
-      if (i === state.activeSlot && state.mode === 'capture') btn.classList.add('is-current');
+      if (i === state.activeSlot) btn.classList.add('is-current');
       if (state.photos[i]) btn.classList.add('is-filled');
       btn.title = state.photos[i] ? `Slot ${i + 1} (click to retake)` : `Select slot ${i + 1}`;
 
@@ -694,11 +653,7 @@
 
       btn.addEventListener('click', () => {
         state.activeSlot = i;
-        if (state.mode !== 'capture') {
-          setMode('capture');
-        } else {
-          updateStageHeader();
-        }
+        updateStageHeader();
       });
 
       els.slotThumbs.appendChild(btn);
@@ -755,7 +710,6 @@
       btn.addEventListener('click', () => {
         state.frameId = frame.id;
         renderFrameGrid();
-        drawLiveOverlay();
         scheduleCanvasRender();
         sfx.pop();
       });
@@ -913,8 +867,8 @@
   async function addStickerToCanvas(src, dropPos = null) {
     await ensureStickerLoaded(src);
 
-    if (state.mode !== 'decorate') {
-      setMode('decorate');
+    if (!els.decorateView.open) {
+      openEditor();
       showToast('Sticker added! Snap or upload photos anytime ♡');
     }
 
@@ -1219,6 +1173,7 @@
 
       const restore = () => {
         state.layoutId = snap.layoutId;
+        state.activeSlot = 0;
         state.frameId = snap.frameId;
         state.frameColor = snap.frameColor;
         state.filterId = snap.filterId;
@@ -1241,7 +1196,7 @@
         syncStickerInspector();
         setGalleryOpen(false);
         els.galleryToggleBtn.focus();
-        setMode('decorate');
+        openEditor();
         scheduleCanvasRender();
         showToast('Snap restored to editor! ♡');
       };
@@ -1451,8 +1406,11 @@
       els.galleryToggleBtn.focus();
     });
 
-    els.modeSwitchBtn.addEventListener('click', () => {
-      setMode(state.mode === 'capture' ? 'decorate' : 'capture');
+    els.modeSwitchBtn.addEventListener('click', openEditor);
+    els.closeEditorBtn.addEventListener('click', closeEditor);
+    els.decorateView.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeEditor();
     });
 
     els.timerBtn.addEventListener('click', () => {
@@ -1489,7 +1447,6 @@
     els.retryCameraBtn.addEventListener('click', startCamera);
     els.fallbackUploadBtn.addEventListener('click', () => els.photoUploadInput.click());
     els.fallbackDemoBtn.addEventListener('click', fillDemoPhotos);
-    els.demoPhotoBtn.addEventListener('click', fillDemoPhotos);
 
     els.photoUploadInput.addEventListener('change', (e) => {
       if (e.target.files?.length) {
@@ -1500,14 +1457,8 @@
 
     // Ejected print sheet interactions
     els.dismissPrintBtn.addEventListener('click', dismissPrintSheet);
-    els.printedFilmFrame.addEventListener('click', async () => {
-      if (!els.printedPreviewImg.src) return;
-      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      sfx.pop();
-      await saveOrShareImage(els.printedPreviewImg.src, `sugarsnap-print-${stamp}.png`);
-    });
-
-    els.backToCameraBtn.addEventListener('click', () => setMode('capture'));
+    els.printedPhoto.addEventListener('click', openEditor);
+    els.backToCameraBtn.addEventListener('click', closeEditor);
     els.undoBtn.addEventListener('click', undoStickers);
     els.clearStickersBtn.addEventListener('click', () => {
       if (state.placedStickers.length === 0) return;
@@ -1548,7 +1499,6 @@
       state.frameColor = btn.dataset.color;
       els.frameColorSwatches.querySelectorAll('.swatch').forEach((s) => s.classList.remove('is-active'));
       btn.classList.add('is-active');
-      drawLiveOverlay();
       scheduleCanvasRender();
     });
 
@@ -1556,7 +1506,6 @@
       state.frameColor = e.target.value;
       els.frameColorSwatches.querySelectorAll('.swatch').forEach((s) => s.classList.remove('is-active'));
       e.target.closest('.swatch')?.classList.add('is-active');
-      drawLiveOverlay();
       scheduleCanvasRender();
     });
 
@@ -1629,7 +1578,7 @@
       }
 
       const st = getSelectedSticker();
-      if (!st || state.mode !== 'decorate') return;
+      if (!st || !els.decorateView.open) return;
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
@@ -1646,7 +1595,6 @@
       }
     });
 
-    window.addEventListener('resize', drawLiveOverlay);
     setupDragAndDropZones();
   }
 
@@ -1654,6 +1602,7 @@
     bindEvents();
     syncSoundControls();
     syncLayoutDialVisuals(state.layoutId);
+    syncViewfinder();
     renderFilterPills();
     renderFrameGrid();
     updateStageHeader();
