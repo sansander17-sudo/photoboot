@@ -2064,6 +2064,18 @@
   }
 
   async function init() {
+    document.querySelectorAll('[data-policy]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const policy = document.getElementById(button.dataset.policy);
+        policy.showModal();
+        policy.scrollTop = 0;
+      });
+    });
+
+    const welcome = document.getElementById('welcomeDialog');
+    welcome.addEventListener('close', () => startCamera(), { once: true });
+    welcome.showModal();
+
     bindEvents();
     setupToolsDrawer();
     syncSoundControls();
@@ -2072,7 +2084,6 @@
     renderFrameGrid();
     updateStageHeader();
     renderGallery();
-    startCamera();
 
     await window.SugarSnap.loadStickerSheets();
     // Preload built-in sticker images & saved custom stickers

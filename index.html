@@ -15,6 +15,28 @@
 <body>
   <div class="app-bg" aria-hidden="true"></div>
 
+  <dialog class="welcome" id="welcomeDialog" aria-labelledby="welcomeTitle" aria-describedby="welcomeMessage cameraNotice">
+    <svg aria-hidden="true" width="76" height="60" viewBox="0 0 76 60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round">
+      <path fill="var(--coral)" d="M12 16V9h12v7"/>
+      <path fill="var(--sage-light)" d="M12 14h13l4-8h18l4 8h13q8 0 8 8v25q0 8-8 8H12q-8 0-8-8V22q0-8 8-8Z"/>
+      <rect x="55" y="20" width="11" height="7" rx="2" fill="var(--mustard-soft)"/>
+      <circle cx="36" cy="34" r="16" fill="var(--cream-light)"/>
+      <path fill="var(--coral)" stroke-width="1.5" d="M36 42c-15-10-6-18 0-12 6-6 15 2 0 12Z"/>
+    </svg>
+    <h2 id="welcomeTitle" tabindex="-1" autofocus>Welcome to sansnap!</h2>
+    <p id="welcomeMessage">sansnap is free for everyone! If you enjoy the booth, you can leave me a little tip. Thanks for supporting my work ♡</p>
+    <p id="cameraNotice"><strong>Your privacy matters ♡</strong>
+      Entering the booth requests camera access. You can decline and choose a photo instead. Photos stay on your device unless you share them. Custom stickers may stay in your browser.</p>
+    <form method="dialog">
+      <button class="lcd-pill-btn primary" type="submit">Enter photobooth</button>
+      <a class="lcd-pill-btn" href="https://san.sansander17.workers.dev/" target="_blank" rel="noopener noreferrer" aria-label="Support the Creator (opens in a new tab)">Support the Creator ↗</a>
+    </form>
+    <div class="policy-links">
+      <button type="button" data-policy="privacyPolicy">Privacy Policy</button>
+      <button type="button" data-policy="termsOfUse">Terms of Use</button>
+    </div>
+  </dialog>
+
   <!-- Top Navigation Header -->
   <header class="topbar">
     <button type="button" class="topbar-toggle" id="topbarToggle" aria-expanded="true" aria-controls="topbarContent" aria-label="Collapse toolbar" title="Collapse toolbar">
@@ -447,6 +469,50 @@
     </aside>
     </div>
   </main>
+
+  <footer class="policy-links">
+    <button type="button" data-policy="privacyPolicy">Privacy Policy</button>
+    <button type="button" data-policy="termsOfUse">Terms of Use</button>
+  </footer>
+
+  <dialog class="policy" id="privacyPolicy" aria-labelledby="privacyTitle">
+    <form method="dialog">
+      <h2 id="privacyTitle">Privacy Policy</h2>
+      <button class="lcd-pill-btn" type="submit" autofocus>Close</button>
+    </form>
+    <small>Last updated December 14, 2026</small>
+    <h3>Camera and photos</h3>
+    <p>When you enter sansnap, the booth asks your browser for camera access to show a live preview and take photos. If you’ve already granted permission, the camera may start immediately. We don’t request microphone access. You can decline, choose a photo from your device or try the demo.</p>
+    <p>Your browser processes the camera feed, selected photos, captions and stickers on your device. The booth doesn’t upload them to our servers. To stop the camera, close the tab or revoke camera access in your browser’s site settings.</p>
+    <h3>What stays on your device</h3>
+    <p>Recent Snaps lives in page memory. Reloading the page clears it. Custom stickers can stay in this browser across visits. Remove them with the × on each sticker or clear this site’s data in your browser, especially on a shared device.</p>
+    <p>Downloads and clipboard copies are separate from the booth. If you share a photo, the app you choose handles it under its own privacy policy.</p>
+    <h3>Website requests and tips</h3>
+    <p>Our hosting provider and Google Fonts receive technical information such as your IP address and browser details to deliver the site and its fonts. Their log retention periods may vary. See <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google’s privacy policy</a>.</p>
+    <p>Support the Creator opens a separate site. Any payment details you provide are handled outside the photobooth by the payment service you choose.</p>
+    <h3>Your choices and questions</h3>
+    <p>Email the creator of sansnap at <a href="mailto:sansander17@gmail.com">sansander17@gmail.com</a> to ask about your data, request access, correction or deletion, or object to processing. We can’t retrieve photos stored only on your device. If you email us, we use your address and message to respond and keep them as needed to handle your request.</p>
+    <p>You can also raise a concern with the <a href="https://privacy.gov.ph/" target="_blank" rel="noopener noreferrer">Philippine National Privacy Commission</a>.</p>
+  </dialog>
+
+  <dialog class="policy" id="termsOfUse" aria-labelledby="termsTitle">
+    <form method="dialog">
+      <h2 id="termsTitle">Terms of Use</h2>
+      <button class="lcd-pill-btn" type="submit" autofocus>Close</button>
+    </form>
+    <small>Last updated December 14, 2026</small>
+    <p>By using sansnap, you agree to these terms.</p>
+    <h3>Free access and optional tips</h3>
+    <p>The photobooth is free. Tips support the creator’s work on sansnap. They’re voluntary and don’t unlock extra features. If you leave a tip, check the amount and recipient before confirming. Your payment provider’s terms apply.</p>
+    <h3>Respect the people in your photos</h3>
+    <p>Ask permission before photographing someone or sharing their image. For children, get permission from a parent or guardian. Don’t use the booth to harass, impersonate or exploit anyone, violate privacy or create unlawful content.</p>
+    <h3>Photos and artwork</h3>
+    <p>You keep your rights to your own photos and artwork. Only use material you have permission or a legal right to use. Frames, stickers and other artwork remain subject to their owners’ rights. Downloading a photo doesn’t transfer ownership of those designs or grant permission to resell them.</p>
+    <h3>Saving your work</h3>
+    <p>Download photos you want to keep before leaving or refreshing the page. The booth doesn’t provide a backup or recovery service. Features may change or be unavailable from time to time.</p>
+    <h3>Questions and copyright concerns</h3>
+    <p>Contact the creator of sansnap at <a href="mailto:sansander17@gmail.com">sansander17@gmail.com</a>. For a removal request, identify the frame or sticker, link to the original work if available and explain your rights to it. Please leave private photos out of your report.</p>
+  </dialog>
 
   <dialog id="decorateView" class="photo-editor" aria-labelledby="editorTitle">
     <header class="editor-heading">

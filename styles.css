@@ -1164,9 +1164,113 @@ label {
 }
 
 /* Print preview and editor */
-body:has(.photo-editor[open], .frame-preview[open], #toolsPopup[open]) {
+body:has(.welcome[open], .policy[open], .photo-editor[open], .frame-preview[open], #toolsPopup[open]) {
   overflow: hidden;
 }
+
+.welcome, .policy {
+  width: min(30rem, 92vw);
+  padding: 1.25rem clamp(1rem, 5vw, 2rem);
+  overscroll-behavior: contain;
+  text-align: center;
+  color: var(--ink);
+  background: var(--cream-light);
+  border: var(--border-ink);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-hard), var(--shadow-soft);
+}
+
+.welcome::backdrop, .policy::backdrop {
+  background: rgba(45, 36, 30, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.welcome h2, .policy h2 {
+  margin: 0.5rem 0;
+  font: 600 1.75rem/1.15 var(--font-display);
+}
+
+.welcome p {
+  margin: 0 0 1.25rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+
+.welcome form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.welcome .lcd-pill-btn {
+  flex: 1 0 auto;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+#cameraNotice {
+  background: var(--mustard-soft);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+#cameraNotice strong { display: block; }
+
+.policy-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  padding-top: 0.75rem;
+}
+
+footer.policy-links { padding-bottom: 1.5rem; }
+
+.policy-links button, .policy a {
+  color: var(--sage-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.policy-links button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 40px;
+}
+
+.policy {
+  width: min(38rem, 92vw);
+  max-height: 85dvh;
+  padding-top: 0;
+  text-align: left;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.policy form {
+  position: sticky;
+  top: 0;
+  background: var(--cream-light);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 2px solid var(--cream-shade);
+}
+
+.policy .lcd-pill-btn { min-height: 40px; font-size: 0.9rem; }
+.policy h3 { font-family: var(--font-display); margin-bottom: 0.25rem; }
+.policy p { margin: 0 0 0.75rem; }
+.policy small { color: var(--ink-muted); }
 
 .photo-editor,
 .frame-preview {
